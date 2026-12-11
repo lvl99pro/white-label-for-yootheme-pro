@@ -6,8 +6,7 @@ customizer, and hides technical panels from clients. Open source (GPL-2.0-or-lat
 YOOtheme and YOOtheme Pro are trademarks of YOOtheme GmbH. This project is not affiliated with them;
 it only uses YOOtheme Pro's public extension points and ships no YOOtheme code.
 
-- **Spec:** [`../docs/specs/white-label.md`](../docs/specs/white-label.md)
-- **Status:** 0.1.0 (release candidate). Changes: [`CHANGELOG.md`](CHANGELOG.md).
+- **Status:** 0.1.0. Changes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Requirements
 
