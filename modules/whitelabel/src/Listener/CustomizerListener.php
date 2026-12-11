@@ -34,10 +34,14 @@ final class CustomizerListener
     public function handle(): void
     {
         $settings = $this->platform->settings();
+        $logo = $settings->logo !== '' ? $this->platform->imageUrl($settings->logo) : '';
+
+        if ($settings->hasBrand() || $logo !== '') {
+            $this->metadata->set('script:whitelabel-logo', LogoAssets::script($settings->brand, $logo));
+        }
 
         if ($settings->hasBrand()) {
             $this->config->set('customizer.name', $settings->brand);
-            $this->metadata->set('script:whitelabel-logo', LogoAssets::script($settings->brand));
 
             try {
                 $localized = Strings::localized($this->translator->trans(...));

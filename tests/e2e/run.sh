@@ -2,8 +2,8 @@
 # Browser checks against the local sandbox (page-builder/sandbox):
 #   WordPress http://localhost:8080 and Joomla http://localhost:8090.
 # Builds the plugin, installs and enables it, runs the checks, then leaves the sandbox as found:
-# theme config (and on Joomla the update-site key) restored from a backup, test client deleted,
-# plugin disabled and removed. Uses its own headless playwright-cli session and closes only that one.
+# theme config (and on Joomla the update-site key) restored from a backup, test client and test
+# images deleted, plugin disabled and removed. Uses its own headless playwright-cli session and closes only that one.
 #
 # The sandbox is shared: while this runs (a few minutes) every admin there sees the test brand.
 #
@@ -62,6 +62,7 @@ cleanup() {
     if [[ -n "${j_cid:-}" ]]; then
         joomla_fixture cleanup >/dev/null || true
         joomla_cli user:delete --username="$j_user" >/dev/null || true
+        docker exec "$j_cid" rm -rf /var/www/html/images/whitelabel-e2e || true
         local id
         id="$(joomla_extension_id || true)"
         if [[ -n "$id" ]]; then joomla_cli extension:remove "$id" >/dev/null || true; fi
@@ -179,6 +180,18 @@ if [[ "$target" == wordpress || "$target" == all ]]; then
     wp_fixture locale >/dev/null
     run locale.e2e.js wordpress-locale -e "s#BRAND_VALUE#${brand}#g" -e "s#CLIENT_USER#${user}#" -e "s#CLIENT_PASSWORD#${pass}#"
 
+    echo "== WordPress: logo and icon"
+    for f in logo icon; do docker cp "$root/tests/e2e/assets/whitelabel-e2e-$f.png" "$wp_cid":/var/www/html/; done
+    media="$(wp_fixture media)"
+    docker exec "$wp_cid" rm -f /var/www/html/whitelabel-e2e-logo.png /var/www/html/whitelabel-e2e-icon.png
+    logo_id="$(json_field "$media" logo)"
+    icon_id="$(json_field "$media" icon)"
+    if [[ ! "$logo_id" =~ ^[0-9]+$ || ! "$icon_id" =~ ^[0-9]+$ ]]; then
+        echo "e2e: media import failed: $media" >&2
+        exit 2
+    fi
+    run images.e2e.js wordpress-images -e "s#BRAND_VALUE#${brand}#g" -e "s#LOGO_ID#${logo_id}#g" -e "s#ICON_ID#${icon_id}#g"
+
     echo "== WordPress: plugin off"
     # wp-cli runs in a throwaway container and can fail transiently; verify, retry once, else abort.
     for _ in 1 2; do
@@ -241,6 +254,15 @@ if [[ "$target" == joomla || "$target" == all ]]; then
     expect_state "guard: agency (control) changes protected keys and the update-site key" \
         "true|agency-change|key=E2E-ATTACK" "$(json_field "$state" webp)|$(json_field "$state" cmonitor)|$(json_field "$state" site_key)"
     expect_state "guard: agency (control) changes the third-party field" "E2E-ATTACK" "$(json_field "$state" thirdparty)"
+    echo
+
+    # Before the plugin-options tamper below: it leaves the plugin checked out by the client, which
+    # keeps the agency out of the options form.
+    echo "== Joomla: logo and icon"
+    docker exec "$j_cid" mkdir -p /var/www/html/images/whitelabel-e2e
+    for f in logo icon; do docker cp "$root/tests/e2e/assets/whitelabel-e2e-$f.png" "$j_cid":/var/www/html/images/whitelabel-e2e/$f.png; done
+    docker exec "$j_cid" chown -R www-data:www-data /var/www/html/images/whitelabel-e2e
+    run joomla-images.e2e.js joomla-images -e "s#BRAND_VALUE#${brand}#g" -e "s#THEME_ID#${theme_id}#g" -e "s#EXTENSION_ID#${ext_id}#g"
     echo
 
     echo "== Joomla: saves outside the customizer"

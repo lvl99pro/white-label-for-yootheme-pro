@@ -18,6 +18,8 @@ final class WordpressPlatform implements Platform
         'WHITELABEL_HIDE_TECHNICAL' => Settings::HIDE_TECHNICAL,
         'WHITELABEL_HIDE_HELP' => Settings::HIDE_HELP,
         'WHITELABEL_AGENCY_CAP' => Settings::AGENCY_CAPABILITY,
+        'WHITELABEL_LOGO' => Settings::LOGO,
+        'WHITELABEL_ICON' => Settings::ICON,
     ];
 
     private ?Settings $settings = null;
@@ -49,6 +51,17 @@ final class WordpressPlatform implements Platform
         $stored = json_decode((string) get_theme_mod('config', '{}'), true);
 
         return is_array($stored) ? $stored : [];
+    }
+
+    public function imageUrl(string $ref): string
+    {
+        // An attachment ID (Settings::validate); SVG is not an image to WordPress, nor uploadable by default.
+        if (preg_match('/^[1-9][0-9]*$/', $ref) !== 1 || !wp_attachment_is_image((int) $ref)) {
+            return '';
+        }
+        $url = wp_get_attachment_url((int) $ref);
+
+        return is_string($url) ? $url : '';
     }
 
     public function cacheDir(): string

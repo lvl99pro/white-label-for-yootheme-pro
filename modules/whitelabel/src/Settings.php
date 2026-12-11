@@ -15,10 +15,19 @@ final class Settings
     public const HIDE_TECHNICAL = 'hide_technical';
     public const HIDE_HELP = 'hide_help';
     public const AGENCY_CAPABILITY = 'agency_capability';
+    public const LOGO = 'logo';
+    public const ICON = 'icon';
 
     public const MAX_BRAND = 60;
     public const MAX_URL = 2048;
     public const DEFAULT_AGENCY_CAPABILITY = 'manage_options';
+
+    /**
+     * A media item of the site: a WordPress attachment ID, or a Joomla path under `images/` (the
+     * `media` field's `#joomlaImage://…` suffix is dropped). Never a URL: no third-party request.
+     */
+    private const IMAGE_ID = '/^[1-9][0-9]{0,19}$/';
+    private const IMAGE_PATH = '#^images/(?:[A-Za-z0-9_\- ][A-Za-z0-9_.\- ]*/)*[A-Za-z0-9_\- ][A-Za-z0-9_.\- ]*\.(?:png|jpe?g|gif|webp|avif|svg)$#i';
 
     /** @param list<string> $locked */
     public function __construct(
@@ -27,6 +36,8 @@ final class Settings
         public readonly bool $hideTechnical = true,
         public readonly bool $hideHelp = true,
         public readonly string $agencyCapability = self::DEFAULT_AGENCY_CAPABILITY,
+        public readonly string $logo = '',
+        public readonly string $icon = '',
         public readonly array $locked = [],
     ) {}
 
@@ -45,6 +56,8 @@ final class Settings
             $clean[self::HIDE_TECHNICAL],
             $clean[self::HIDE_HELP],
             $clean[self::AGENCY_CAPABILITY],
+            $clean[self::LOGO],
+            $clean[self::ICON],
             array_values(array_intersect(array_keys($locks), self::fields())),
         );
     }
@@ -53,7 +66,7 @@ final class Settings
      * Cleans raw values. Invalid values fall back to the default and are reported by field name.
      *
      * @param array<mixed> $input
-     * @return array{values: array{brand: string, help_url: string, hide_technical: bool, hide_help: bool, agency_capability: string}, errors: list<string>}
+     * @return array{values: array{brand: string, help_url: string, hide_technical: bool, hide_help: bool, agency_capability: string, logo: string, icon: string}, errors: list<string>}
      */
     public static function validate(array $input): array
     {
@@ -80,6 +93,15 @@ final class Settings
             $capability = self::DEFAULT_AGENCY_CAPABILITY;
         }
 
+        $images = [];
+        foreach ([self::LOGO, self::ICON] as $field) {
+            $images[$field] = self::image($input[$field] ?? '');
+            if ($images[$field] === null) {
+                $errors[] = $field;
+                $images[$field] = '';
+            }
+        }
+
         return [
             'values' => [
                 self::BRAND => $brand,
@@ -87,6 +109,8 @@ final class Settings
                 self::HIDE_TECHNICAL => self::flag($input[self::HIDE_TECHNICAL] ?? true),
                 self::HIDE_HELP => self::flag($input[self::HIDE_HELP] ?? true),
                 self::AGENCY_CAPABILITY => $capability,
+                self::LOGO => $images[self::LOGO],
+                self::ICON => $images[self::ICON],
             ],
             'errors' => $errors,
         ];
@@ -95,7 +119,7 @@ final class Settings
     /** @return list<string> */
     public static function fields(): array
     {
-        return [self::BRAND, self::HELP_URL, self::HIDE_TECHNICAL, self::HIDE_HELP, self::AGENCY_CAPABILITY];
+        return [self::BRAND, self::HELP_URL, self::HIDE_TECHNICAL, self::HIDE_HELP, self::AGENCY_CAPABILITY, self::LOGO, self::ICON];
     }
 
     public function hasBrand(): bool
@@ -108,7 +132,7 @@ final class Settings
         return in_array($field, $this->locked, true);
     }
 
-    /** @return array{brand: string, help_url: string, hide_technical: bool, hide_help: bool, agency_capability: string} */
+    /** @return array{brand: string, help_url: string, hide_technical: bool, hide_help: bool, agency_capability: string, logo: string, icon: string} */
     public function toArray(): array
     {
         return [
@@ -117,12 +141,25 @@ final class Settings
             self::HIDE_TECHNICAL => $this->hideTechnical,
             self::HIDE_HELP => $this->hideHelp,
             self::AGENCY_CAPABILITY => $this->agencyCapability,
+            self::LOGO => $this->logo,
+            self::ICON => $this->icon,
         ];
     }
 
     private static function text(mixed $value): string
     {
         return is_scalar($value) ? trim((string) $value) : '';
+    }
+
+    /** @return string|null the cleaned reference, '' for none, null when invalid */
+    private static function image(mixed $value): ?string
+    {
+        $ref = self::text($value);
+        if (str_starts_with($ref, 'images/') && str_contains($ref, '#')) {
+            $ref = (string) strstr($ref, "#", true);
+        }
+
+        return $ref === '' || preg_match(self::IMAGE_ID, $ref) === 1 || preg_match(self::IMAGE_PATH, $ref) === 1 ? $ref : null;
     }
 
     private static function flag(mixed $value): bool

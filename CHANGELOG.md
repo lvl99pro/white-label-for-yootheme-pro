@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-11
+
+### Added
+
+- **Logo:** an image from the site's media replaces the customizer sidebar logo (up to 40 px high).
+  The brand name stays its accessible name. Without a logo, the brand name shows as before.
+- **Admin icon:** an image from the site's media replaces YOOtheme's icon, as a mask in the admin's
+  text colour: on WordPress the admin menu item and the admin bar button, on Joomla the administrator
+  menu item and the control-panel quick icon.
+- WordPress picks both images in the media library; Joomla uses image fields. Only the site's own
+  media is accepted, never a URL. New lock constants `WHITELABEL_LOGO` and `WHITELABEL_ICON`.
+- `bin/audit` checks the markup the logo and icon depend on.
+
 ## [0.1.0] - 2026-12-11
 
 First release, for WordPress and Joomla.

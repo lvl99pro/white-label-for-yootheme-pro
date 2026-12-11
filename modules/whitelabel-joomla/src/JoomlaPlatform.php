@@ -6,6 +6,7 @@ namespace WhiteLabel\Joomla;
 
 use Joomla\CMS\Factory;
 use Joomla\CMS\Plugin\PluginHelper;
+use Joomla\CMS\Uri\Uri;
 use Joomla\Database\DatabaseInterface;
 use WhiteLabel\Platform;
 use WhiteLabel\ProtectedKeyStore;
@@ -110,6 +111,30 @@ final class JoomlaPlatform implements Platform
         return is_array($config) ? $config : [];
     }
 
+    public function imageUrl(string $ref): string
+    {
+        return self::imagePath($ref, JPATH_ROOT) !== null
+            ? rtrim(Uri::root(true), '/') . '/' . implode('/', array_map('rawurlencode', explode('/', $ref)))
+            : '';
+    }
+
+    /**
+     * The file behind a `media` field value (a path under `images/`, Settings::validate), or null when
+     * it is missing or resolves outside `images/` (e.g. through a symlink).
+     */
+    public static function imagePath(string $ref, string $root): ?string
+    {
+        if (!str_starts_with($ref, 'images/')) {
+            return null;
+        }
+        $images = realpath($root . '/images');
+        $file = realpath($root . '/' . $ref);
+
+        return $images !== false && $file !== false && str_starts_with($file, $images . DIRECTORY_SEPARATOR) && is_file($file)
+            ? $file
+            : null;
+    }
+
     public function cacheDir(): string
     {
         // Regenerated on demand, so Joomla's "Clear Cache" is harmless.
@@ -135,5 +160,7 @@ final class JoomlaPlatform implements Platform
         'WHITELABEL_HIDE_TECHNICAL' => Settings::HIDE_TECHNICAL,
         'WHITELABEL_HIDE_HELP' => Settings::HIDE_HELP,
         'WHITELABEL_AGENCY_CAP' => Settings::AGENCY_CAPABILITY,
+        'WHITELABEL_LOGO' => Settings::LOGO,
+        'WHITELABEL_ICON' => Settings::ICON,
     ];
 }
