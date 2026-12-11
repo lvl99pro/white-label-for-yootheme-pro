@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-11
+
+### Changed
+
+- **Licence:** MIT instead of GPL-2.0-or-later. Releases up to 0.3.1 keep their GPL-2.0-or-later grant.
+
 ## [0.3.1] - 2026-12-11
 
 ### Fixed
