@@ -57,6 +57,11 @@ it('rejects invalid values field by field', function (array $input, string $fiel
     'logo with a quote' => [['logo' => 'images/a").png'], 'logo'],
     'icon id zero' => [['icon' => '0'], 'icon'],
     'icon negative id' => [['icon' => '-3'], 'icon'],
+    'author with markup' => [['theme_author' => 'Acme <script>'], 'theme_author'],
+    'author with a line break' => [['theme_author' => "Acme\nTemplate: evil"], 'theme_author'],
+    'author too long' => [['theme_author' => str_repeat('a', 101)], 'theme_author'],
+    'theme URI over http' => [['theme_uri' => 'http://acme.example/'], 'theme_uri'],
+    'screenshot as a URL' => [['theme_screenshot' => 'https://x.example/s.png'], 'theme_screenshot'],
 ]);
 
 it('accepts media references and drops the Joomla media suffix', function (mixed $input, string $clean) {
@@ -89,7 +94,7 @@ it('accepts a 60-character multibyte brand', function () {
 });
 
 it('round-trips through toArray', function () {
-    $values = ['brand' => 'Acme', 'help_url' => 'https://a.example/', 'hide_technical' => false, 'hide_help' => true, 'agency_capability' => 'edit_users', 'logo' => '42', 'icon' => 'images/acme/icon.svg'];
+    $values = ['brand' => 'Acme', 'help_url' => 'https://a.example/', 'hide_technical' => false, 'hide_help' => true, 'agency_capability' => 'edit_users', 'logo' => '42', 'icon' => 'images/acme/icon.svg', 'theme_author' => 'Acme Studio GmbH', 'theme_uri' => 'https://acme.example/', 'theme_screenshot' => '7'];
 
     expect(Settings::from($values)->toArray())->toBe($values);
 });

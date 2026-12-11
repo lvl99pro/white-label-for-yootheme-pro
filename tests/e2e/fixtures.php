@@ -7,7 +7,7 @@
 //   sentinel - write known values for protected keys (one owned by the e2e third-party field)
 //   state    - print the protected sentinels and the last legitimate change from the theme config
 //   locale   - set the test client's locale to de_DE
-//   media    - import the e2e logo and icon (copied to ABSPATH by run.sh); prints {"logo","icon"} IDs
+//   media    - import the e2e logo, icon and screenshot (copied to ABSPATH by run.sh); prints their IDs
 //   cleanup  - restore the theme config from the backup, remove settings, files and the test client
 //
 // The sandbox is shared with other sessions: only the plugin's own option, its uploads folder, the
@@ -70,7 +70,7 @@ switch ($mode) {
         require_once ABSPATH . 'wp-admin/includes/image.php';
         $deleteMedia();
         $ids = [];
-        foreach (['logo', 'icon'] as $name) {
+        foreach (['logo', 'icon', 'screenshot'] as $name) {
             // media_handle_sideload moves the file: hand it a copy.
             $tmp = wp_tempnam("whitelabel-e2e-{$name}.png");
             copy(ABSPATH . "whitelabel-e2e-{$name}.png", $tmp);

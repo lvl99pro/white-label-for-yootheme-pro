@@ -17,9 +17,13 @@ final class Settings
     public const AGENCY_CAPABILITY = 'agency_capability';
     public const LOGO = 'logo';
     public const ICON = 'icon';
+    public const THEME_AUTHOR = 'theme_author';
+    public const THEME_URI = 'theme_uri';
+    public const THEME_SCREENSHOT = 'theme_screenshot';
 
     public const MAX_BRAND = 60;
     public const MAX_URL = 2048;
+    public const MAX_AUTHOR = 100;
     public const DEFAULT_AGENCY_CAPABILITY = 'manage_options';
 
     /**
@@ -38,6 +42,9 @@ final class Settings
         public readonly string $agencyCapability = self::DEFAULT_AGENCY_CAPABILITY,
         public readonly string $logo = '',
         public readonly string $icon = '',
+        public readonly string $themeAuthor = '',
+        public readonly string $themeUri = '',
+        public readonly string $themeScreenshot = '',
         public readonly array $locked = [],
     ) {}
 
@@ -58,6 +65,9 @@ final class Settings
             $clean[self::AGENCY_CAPABILITY],
             $clean[self::LOGO],
             $clean[self::ICON],
+            $clean[self::THEME_AUTHOR],
+            $clean[self::THEME_URI],
+            $clean[self::THEME_SCREENSHOT],
             array_values(array_intersect(array_keys($locks), self::fields())),
         );
     }
@@ -66,7 +76,7 @@ final class Settings
      * Cleans raw values. Invalid values fall back to the default and are reported by field name.
      *
      * @param array<mixed> $input
-     * @return array{values: array{brand: string, help_url: string, hide_technical: bool, hide_help: bool, agency_capability: string, logo: string, icon: string}, errors: list<string>}
+     * @return array{values: array{brand: string, help_url: string, hide_technical: bool, hide_help: bool, agency_capability: string, logo: string, icon: string, theme_author: string, theme_uri: string, theme_screenshot: string}, errors: list<string>}
      */
     public static function validate(array $input): array
     {
@@ -84,6 +94,18 @@ final class Settings
             $url = '';
         }
 
+        $author = self::text($input[self::THEME_AUTHOR] ?? '');
+        if ($author !== '' && (mb_strlen($author) > self::MAX_AUTHOR || preg_match('/[\x00-\x1F\x7F<>]/u', $author) !== 0)) {
+            $errors[] = self::THEME_AUTHOR;
+            $author = '';
+        }
+
+        $themeUri = self::text($input[self::THEME_URI] ?? '');
+        if ($themeUri !== '' && !self::isHttpsUrl($themeUri)) {
+            $errors[] = self::THEME_URI;
+            $themeUri = '';
+        }
+
         $capability = self::text($input[self::AGENCY_CAPABILITY] ?? '');
         if ($capability === '') {
             $capability = self::DEFAULT_AGENCY_CAPABILITY;
@@ -94,7 +116,7 @@ final class Settings
         }
 
         $images = [];
-        foreach ([self::LOGO, self::ICON] as $field) {
+        foreach ([self::LOGO, self::ICON, self::THEME_SCREENSHOT] as $field) {
             $images[$field] = self::image($input[$field] ?? '');
             if ($images[$field] === null) {
                 $errors[] = $field;
@@ -111,6 +133,9 @@ final class Settings
                 self::AGENCY_CAPABILITY => $capability,
                 self::LOGO => $images[self::LOGO],
                 self::ICON => $images[self::ICON],
+                self::THEME_AUTHOR => $author,
+                self::THEME_URI => $themeUri,
+                self::THEME_SCREENSHOT => $images[self::THEME_SCREENSHOT],
             ],
             'errors' => $errors,
         ];
@@ -119,7 +144,7 @@ final class Settings
     /** @return list<string> */
     public static function fields(): array
     {
-        return [self::BRAND, self::HELP_URL, self::HIDE_TECHNICAL, self::HIDE_HELP, self::AGENCY_CAPABILITY, self::LOGO, self::ICON];
+        return [self::BRAND, self::HELP_URL, self::HIDE_TECHNICAL, self::HIDE_HELP, self::AGENCY_CAPABILITY, self::LOGO, self::ICON, self::THEME_AUTHOR, self::THEME_URI, self::THEME_SCREENSHOT];
     }
 
     public function hasBrand(): bool
@@ -132,7 +157,7 @@ final class Settings
         return in_array($field, $this->locked, true);
     }
 
-    /** @return array{brand: string, help_url: string, hide_technical: bool, hide_help: bool, agency_capability: string, logo: string, icon: string} */
+    /** @return array{brand: string, help_url: string, hide_technical: bool, hide_help: bool, agency_capability: string, logo: string, icon: string, theme_author: string, theme_uri: string, theme_screenshot: string} */
     public function toArray(): array
     {
         return [
@@ -143,6 +168,9 @@ final class Settings
             self::AGENCY_CAPABILITY => $this->agencyCapability,
             self::LOGO => $this->logo,
             self::ICON => $this->icon,
+            self::THEME_AUTHOR => $this->themeAuthor,
+            self::THEME_URI => $this->themeUri,
+            self::THEME_SCREENSHOT => $this->themeScreenshot,
         ];
     }
 

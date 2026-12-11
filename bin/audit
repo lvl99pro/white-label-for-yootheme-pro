@@ -189,4 +189,13 @@ $missing = missingNeedles($root, $needles);
 $platform = $wordpress ? 'wordpress' : ($joomla ? 'joomla' : 'unknown');
 $report('selectors', $missing === [] && $platform !== 'unknown' ? 'ok' : 'drift', ['platform' => $platform, 'missing' => $missing]);
 
+// 5. WordPress child theme (0.3.0): YOOtheme copies the parent's theme mods to a new child theme.
+if ($wordpress) {
+    $missing = missingNeedles($root, [
+        '#/theme-wordpress/bootstrap\.php$#' => ["'after_switch_theme' => [Listener\\CopyThemeConfig::class"],
+        '#/theme-wordpress/src/Listener/CopyThemeConfig\.php$#' => ['is_child_theme()', 'theme_mods_{$theme->get_template()}', 'theme_mods_{$theme->get_stylesheet()}'],
+    ]);
+    $report('child_theme', $missing === [] ? 'ok' : 'drift', ['missing' => $missing]);
+}
+
 exit($drift === [] ? 0 : 1);
