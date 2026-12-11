@@ -318,7 +318,9 @@ if [[ "$target" == joomla || "$target" == all ]]; then
     docker exec "$j_cid" mkdir -p /var/www/html/images/whitelabel-e2e
     for f in logo icon; do docker cp "$root/tests/e2e/assets/whitelabel-e2e-$f.png" "$j_cid":/var/www/html/images/whitelabel-e2e/$f.png; done
     docker exec "$j_cid" chown -R www-data:www-data /var/www/html/images/whitelabel-e2e
+    joomla_fixture quickicon_on >/dev/null
     run joomla-images.e2e.js joomla-images -e "s#BRAND_VALUE#${brand}#g" -e "s#THEME_ID#${theme_id}#g" -e "s#EXTENSION_ID#${ext_id}#g"
+    joomla_fixture quickicon_off >/dev/null
     echo
 
     echo "== Joomla: saves outside the customizer"

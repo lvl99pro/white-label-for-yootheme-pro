@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-11
+
+### Fixed
+
+- WordPress child theme: when the zip cannot be written (temp directory missing or read-only), the
+  download fails with its error message and an `ERROR` log line only, without a PHP warning first.
+
+### Tests
+
+- e2e covers the Joomla dashboard quick icon (YOOtheme's module is published only for that check).
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

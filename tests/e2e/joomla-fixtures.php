@@ -6,7 +6,11 @@
 //   sentinel - webp=false and the e2e third-party field in the style config; a marker key on the
 //              YOOtheme update site
 //   state    - print webp, the last legitimate change and the update-site key
-//   cleanup  - restore params and update-site key from the backup; clear and disable the plugin
+//   quickicon_on  - publish YOOtheme's quick icon module (mod_yootheme_link, unpublished by default) in
+//                   the dashboard position `icon`; the original row is backed up once
+//   quickicon_off - restore that module row from its backup
+//   cleanup  - restore params and update-site key from the backup; clear and disable the plugin;
+//              restore the quick icon module if it is still published by quickicon_on
 //
 // On Joomla, YOOtheme keeps the API key on the update site (#__update_sites.extra_query), not in
 // the style config: SaveInstallerApiKey moves it there on save. That is where the key sentinel lives.
@@ -18,6 +22,7 @@ $c = new JConfig();
 $db = new mysqli($c->host, $c->user, $c->password, $c->db);
 $p = $c->dbprefix;
 $backupFile = '/tmp/whitelabel-e2e-backup.json';
+$quickiconBackup = '/tmp/whitelabel-e2e-quickicon.json';
 
 $themeId = (int) $db->query("SELECT id FROM {$p}template_styles WHERE client_id = 0 AND template = 'yootheme' ORDER BY home DESC, id LIMIT 1")->fetch_row()[0];
 // Same lookup as YOOtheme's ApiKey: the update site of the package pkg_yootheme.
@@ -52,6 +57,20 @@ $clearPlugin = static function (int $enabled) use ($one, $p): void {
             @rmdir($d);
         }
     }
+};
+
+// The YOOtheme Link module instance that is not the menu one (the menu one is published in `menu`).
+$quickiconId = static fn() => (int) ($one("SELECT id FROM {$p}modules WHERE module = 'mod_yootheme_link' AND client_id = 1 AND position <> 'menu' ORDER BY id LIMIT 1") ?? 0);
+$quickiconRestore = static function () use ($one, $p, $quickiconBackup): void {
+    if (!is_file($quickiconBackup)) {
+        return;
+    }
+    $b = json_decode((string) file_get_contents($quickiconBackup), true);
+    $one("UPDATE {$p}modules SET position = ?, published = ? WHERE id = ?", 'sii', (string) $b['position'], (int) $b['published'], (int) $b['id']);
+    if (!$b['menu']) {
+        $one("DELETE FROM {$p}modules_menu WHERE moduleid = ? AND menuid = 0", 'i', (int) $b['id']);
+    }
+    unlink($quickiconBackup);
 };
 
 $params = static fn() => json_decode((string) $one("SELECT params FROM {$p}template_styles WHERE id = ?", 'i', $themeId), true) ?: [];
@@ -99,7 +118,32 @@ switch ($mode) {
         echo json_encode(['storage' => is_array($s) && array_key_exists('whitelabel_protected_keys', $s), 'storage_size' => is_array($s) ? count($s) : -1]);
         break;
 
+    case 'quickicon_on':
+        $id = $quickiconId();
+        if ($id === 0) {
+            echo json_encode(['error' => 'no YOOtheme Link quick icon module']);
+            break;
+        }
+        if (!is_file($quickiconBackup)) {
+            file_put_contents($quickiconBackup, json_encode([
+                'id' => $id,
+                'position' => $one("SELECT position FROM {$p}modules WHERE id = ?", 'i', $id),
+                'published' => (int) $one("SELECT published FROM {$p}modules WHERE id = ?", 'i', $id),
+                'menu' => $one("SELECT COUNT(*) FROM {$p}modules_menu WHERE moduleid = ? AND menuid = 0", 'i', $id) > 0,
+            ]));
+        }
+        $one("UPDATE {$p}modules SET position = 'icon', published = 1 WHERE id = ?", 'i', $id);
+        $one("INSERT IGNORE INTO {$p}modules_menu (moduleid, menuid) VALUES (?, 0)", 'i', $id);
+        echo json_encode(['ok' => true, 'id' => $id]);
+        break;
+
+    case 'quickicon_off':
+        $quickiconRestore();
+        echo json_encode(['ok' => true]);
+        break;
+
     case 'cleanup':
+        $quickiconRestore();
         if (is_file($backupFile)) {
             $b = json_decode((string) file_get_contents($backupFile), true);
             $one("UPDATE {$p}template_styles SET params = ? WHERE id = ?", 'si', (string) $b['params'], $themeId);

@@ -36,6 +36,9 @@ async page => {
   await page.goto(base);
   const menu = await pseudo('.yo-quicklink-menu', null);
   check('admin menu: icon is the agency icon as a mask', menu && /whitelabel-e2e\/icon\.png/.test(menu.mask), JSON.stringify(menu));
+  // run.sh publishes YOOtheme's quick icon module for this script (an empty box in YOOtheme itself).
+  const quick = await pseudo('.quickicon-icon .yo-quicklink-cpanel', null);
+  check('dashboard quick icon: the agency icon as a mask', quick && /whitelabel-e2e\/icon\.png/.test(quick.mask), JSON.stringify(quick));
 
   await page.goto(`${base}?option=com_ajax&templateStyle=THEME_ID&p=customizer&format=html`);
   await page.waitForFunction(() => window.yootheme && yootheme.customizer && document.querySelector('.yo-sidebar-logo'), null, { timeout: 45000 });

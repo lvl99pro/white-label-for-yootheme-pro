@@ -77,6 +77,10 @@ final class ChildTheme
      */
     public static function zip(string $slug, array $files, string $path): void
     {
+        // ZipArchive only writes on close(), where a bad directory raises a PHP warning: check first.
+        if (!is_dir(dirname($path)) || !is_writable(dirname($path))) {
+            throw new \RuntimeException("cannot write zip at {$path}: directory missing or not writable");
+        }
         $zip = new \ZipArchive();
         if ($zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
             throw new \RuntimeException("cannot create zip at {$path}");

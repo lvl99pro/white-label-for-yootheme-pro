@@ -67,3 +67,10 @@ it('zips the theme inside its folder', function () {
     expect($names)->toBe(['acme/style.css', 'acme/functions.php', 'acme/screenshot.png'])
         ->and($css)->toContain('Theme Name: Acme');
 });
+
+it('fails loudly when the zip cannot be written', function () {
+    $path = sys_get_temp_dir() . '/whitelabel-missing-' . bin2hex(random_bytes(4)) . '/acme.zip';
+
+    expect(fn() => ChildTheme::zip('acme', ChildTheme::files('Acme', '', '', null), $path))
+        ->toThrow(RuntimeException::class);
+});

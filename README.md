@@ -134,13 +134,14 @@ tests/e2e/run.sh        # browser checks on the page-builder sandbox (WordPress 
 
 `tests/e2e/run.sh [wordpress|joomla|all]` does the following on each CMS:
 1. builds and installs the plugin;
-2. runs the checks (100 in total): agency, client, a tampered save as client and the same as agency
+2. runs the checks (101 in total): agency, client, a tampered save as client and the same as agency
    for control (including a field added by a stand-in third-party module, `tests/e2e/thirdparty/`),
    the API key kept out of the client's page, on Joomla the template style form and the plugin
    options, a German locale (WordPress), logo and admin icon, the WordPress child theme, plugin off,
    then uninstall;
-3. restores the theme config and, on Joomla, the YOOtheme update-site key, deletes the test user,
-   the test images and removes the plugin.
+3. restores the theme config and, on Joomla, the YOOtheme update-site key and the YOOtheme quick
+   icon module (published only for the icon check), deletes the test user, the test images and
+   removes the plugin.
 
 The child theme is downloaded on the sandbox but installed and activated only on a **throwaway
 WordPress** (`tests/e2e/throwaway/`, port 8085), started for the run and removed with its volumes:
