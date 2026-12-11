@@ -130,6 +130,7 @@ if [[ "$target" == wordpress || "$target" == all ]]; then
     "$root/bin/build.sh" wordpress >/dev/null
     docker exec "$wp_cid" rm -rf "$wp_plugin_dir"
     docker cp "$root/dist/wordpress/white-label" "$wp_cid":"$wp_plugin_dir"
+    docker cp "$root/tests/e2e/thirdparty" "$wp_cid":"$wp_plugin_dir/modules/e2e-thirdparty"
     docker exec "$wp_cid" chown -R 33:33 "$wp_plugin_dir"
     wp plugin activate white-label | tail -1
     if [[ "$(wp plugin get white-label --field=status | tail -1)" != active ]]; then
@@ -153,16 +154,28 @@ if [[ "$target" == wordpress || "$target" == all ]]; then
     state="$(wp_fixture state)"
     expect_state "guard: client cannot change protected keys, legitimate change saved" \
         "E2E-SENTINEL|false|client-change" "$(json_field "$state" apikey)|$(json_field "$state" webp)|$(json_field "$state" cmonitor)"
+    expect_state "guard: client cannot change a third-party field in a hidden panel" "E2E-SENTINEL" "$(json_field "$state" thirdparty)"
     log_checks "$wp_cid" wordpress
     run tamper.e2e.js wordpress-tamper-agency "${tamper_wp[@]}" -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-change#" -e "s#LABEL#agency control#g"
     state="$(wp_fixture state)"
     expect_state "guard: agency (control) changes protected keys" \
         "E2E-ATTACK|true|agency-change" "$(json_field "$state" apikey)|$(json_field "$state" webp)|$(json_field "$state" cmonitor)"
+    expect_state "guard: agency (control) changes the third-party field" "E2E-ATTACK" "$(json_field "$state" thirdparty)"
     echo
+
+    echo "== WordPress: locale"
+    wp_fixture locale >/dev/null
+    run locale.e2e.js wordpress-locale -e "s#BRAND_VALUE#${brand}#g" -e "s#CLIENT_USER#${user}#" -e "s#CLIENT_PASSWORD#${pass}#"
 
     echo "== WordPress: plugin off"
     wp plugin deactivate white-label >/dev/null
     run inactive.e2e.js wordpress-inactive
+
+    echo "== WordPress: uninstall"
+    wp plugin uninstall white-label >/dev/null
+    left="$(wp_fixture leftovers)"
+    expect_state "uninstall: option and generated files removed" "false|false" "$(json_field "$left" option)|$(json_field "$left" dir)"
+    echo
 fi
 
 if [[ "$target" == joomla || "$target" == all ]]; then
@@ -172,6 +185,8 @@ if [[ "$target" == joomla || "$target" == all ]]; then
     docker cp "$root/dist/whitelabel-joomla-0.0.0-dev.zip" "$j_cid":/tmp/whitelabel-joomla.zip
     joomla_cli extension:install --path=/tmp/whitelabel-joomla.zip | grep -o 'Extension installed successfully' || { echo "e2e: Joomla install failed" >&2; exit 2; }
     docker exec "$j_cid" rm -f /tmp/whitelabel-joomla.zip
+    docker cp "$root/tests/e2e/thirdparty" "$j_cid":/var/www/html/plugins/system/whitelabel/modules/e2e-thirdparty
+    docker exec "$j_cid" chown -R www-data:www-data /var/www/html/plugins/system/whitelabel/modules/e2e-thirdparty
     info="$(joomla_fixture reset)"
     theme_id="$(json_field "$info" theme_id)"
     ext_id="$(json_field "$info" extension_id)"
@@ -195,16 +210,27 @@ if [[ "$target" == joomla || "$target" == all ]]; then
     # The client has installer rights, so without the guard YOOtheme would write E2E-ATTACK to the update site.
     expect_state "guard: client cannot change protected keys or the update-site key" \
         "false|client-change|key=E2E-MARKER" "$(json_field "$state" webp)|$(json_field "$state" cmonitor)|$(json_field "$state" site_key)"
+    expect_state "guard: client cannot change a third-party field in a hidden panel" "E2E-SENTINEL" "$(json_field "$state" thirdparty)"
     log_checks "$j_cid" joomla
     run tamper.e2e.js joomla-tamper-agency "${tamper_j[@]}" -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-change#" -e "s#LABEL#agency control#g"
     state="$(joomla_fixture state)"
     expect_state "guard: agency (control) changes protected keys and the update-site key" \
         "true|agency-change|key=E2E-ATTACK" "$(json_field "$state" webp)|$(json_field "$state" cmonitor)|$(json_field "$state" site_key)"
+    expect_state "guard: agency (control) changes the third-party field" "E2E-ATTACK" "$(json_field "$state" thirdparty)"
     echo
 
     echo "== Joomla: plugin off"
     joomla_cli extension:disable "$ext_id" >/dev/null
     run joomla-inactive.e2e.js joomla-inactive
+
+    echo "== Joomla: uninstall"
+    joomla_cli extension:remove "$ext_id" >/dev/null
+    if docker exec "$j_cid" test -e /var/www/html/cache/whitelabel; then
+        result "uninstall: cache/whitelabel removed" fail "directory still present"
+    else
+        result "uninstall: cache/whitelabel removed" pass
+    fi
+    echo
 fi
 
 exit "$failed"

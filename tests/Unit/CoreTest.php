@@ -11,7 +11,8 @@ use WhiteLabel\Strings;
 function customizerFixture(): array
 {
     $items = array_fill_keys(['favicon', 'css', 'scripts', 'consent', 'external-services', 'api-key', 'advanced', 'systemcheck', 'about'], 'x');
-    $panels = array_fill_keys(['favicon', 'css', 'scripts', 'external-services', 'api-key', 'advanced', 'systemcheck', 'about', 'image-quality', 'script-custom'], ['title' => 'x']);
+    $panels = array_fill_keys(['favicon', 'css', 'scripts', 'external-services', 'api-key', 'advanced', 'systemcheck', 'about', 'image-quality', 'script-custom', 'third-party'], ['title' => 'x']);
+    $panels['about']['fields']['_more'] = ['type' => 'button-panel', 'panel' => 'third-party'];
     $panels['css']['help'] = [['title' => 'video']];
 
     return [

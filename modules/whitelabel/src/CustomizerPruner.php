@@ -17,7 +17,7 @@ final class CustomizerPruner
             foreach (ProtectedKeys::MENU_ITEMS as $item) {
                 unset($customizer['sections']['settings']['fields']['settings']['items'][$item]);
             }
-            foreach (ProtectedKeys::PANELS as $panel) {
+            foreach (PanelFields::hiddenPanels($customizer) as $panel) {
                 unset($customizer['panels'][$panel]);
             }
         }

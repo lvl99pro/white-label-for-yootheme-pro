@@ -22,6 +22,9 @@ class Config
 class Translator
 {
     public function addResource(mixed $resource, ?string $locale = null): static {}
+
+    /** @param array<string, string> $parameters */
+    public function trans(string $id, array $parameters = [], ?string $locale = null): string {}
 }
 
 namespace YOOtheme\View;

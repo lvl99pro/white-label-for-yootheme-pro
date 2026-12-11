@@ -1,0 +1,149 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * Release audit: checks a YOOtheme Pro release against what White Label assumes about it.
+ *
+ *   bin/audit <unpacked-yootheme-dir>
+ *
+ * Exit 0 = no drift, 1 = drift (review before supporting the release), 2 = usage or layout error.
+ * Note: it includes the release's `theme-settings/config/customizer.php` (a plain array). Run it only
+ * on a YOOtheme package you downloaded from YOOtheme.
+ */
+
+declare(strict_types=1);
+
+use WhiteLabel\PanelFields;
+use WhiteLabel\ProtectedKeys;
+use WhiteLabel\Strings;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+/** Lowest `customizer.init` priority White Label runs at; YOOtheme exports the config below it. */
+const OUR_INIT = -15;
+/** `config.save` priority of the guard; every YOOtheme filter must run after it. */
+const OUR_SAVE = 10;
+
+$root = $argv[1] ?? '';
+if ($root === '' || !is_dir($root)) {
+    fwrite(STDERR, "usage: bin/audit <unpacked-yootheme-dir>\n");
+    exit(2);
+}
+
+/** @return list<string> */
+function files(string $root, string $pattern): array
+{
+    $out = [];
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+    foreach ($it as $file) {
+        $path = (string) $file;
+        if (preg_match($pattern, $path) === 1) {
+            $out[] = $path;
+        }
+    }
+    sort($out);
+
+    return $out;
+}
+
+$drift = [];
+$report = static function (string $check, string $status, array $data = []) use (&$drift): void {
+    if ($status === 'drift') {
+        $drift[] = $check;
+    }
+    echo json_encode(['check' => $check, 'status' => $status] + $data, JSON_UNESCAPED_SLASHES), "\n";
+};
+
+// 1. Hidden menu items, panels and their config keys.
+$configs = files($root, '#/theme-settings/config/customizer\.php$#');
+if (count($configs) !== 1) {
+    fwrite(STDERR, 'expected one theme-settings/config/customizer.php, found ' . count($configs) . "\n");
+    exit(2);
+}
+$customizer = require $configs[0];
+if (!is_array($customizer)) {
+    fwrite(STDERR, "customizer.php did not return an array\n");
+    exit(2);
+}
+
+$items = array_keys($customizer['sections']['settings']['fields']['settings']['items'] ?? []);
+$missingItems = array_values(array_diff(ProtectedKeys::MENU_ITEMS, $items));
+$report('menu_items', $missingItems === [] ? 'ok' : 'drift', ['missing' => $missingItems]);
+
+$panels = array_keys($customizer['panels'] ?? []);
+$hidden = PanelFields::hiddenPanels($customizer);
+$missingPanels = array_values(array_diff($hidden, $panels));
+$newSubPanels = array_values(array_diff($hidden, ProtectedKeys::PANELS));
+$report('panels', $missingPanels === [] && $newSubPanels === [] ? 'ok' : 'drift', ['missing' => $missingPanels, 'new_sub_panels' => $newSubPanels]);
+
+$keys = PanelFields::keys($customizer);
+$added = array_values(array_diff($keys, ProtectedKeys::CONFIG_KEYS));
+$removed = array_values(array_diff(ProtectedKeys::CONFIG_KEYS, $keys));
+$report('config_keys', $added === [] && $removed === [] ? 'ok' : 'drift', ['added' => $added, 'removed' => $removed]);
+
+// 2. Brand-bearing translator keys: each must be replaced (Strings::TEMPLATES) or reviewed (LEFT_ALONE).
+$brandKeys = [];
+foreach (files($root, '#/languages/[A-Za-z_]+\.json$#') as $file) {
+    $data = json_decode((string) file_get_contents($file), true);
+    foreach (is_array($data) ? array_keys($data) : [] as $key) {
+        if (str_contains((string) $key, 'YOOtheme')) {
+            $brandKeys[(string) $key] = true;
+        }
+    }
+}
+$known = array_merge(array_keys(Strings::TEMPLATES), Strings::LEFT_ALONE);
+$unreviewed = array_values(array_diff(array_keys($brandKeys), $known));
+$gone = array_values(array_diff(Strings::LEFT_ALONE, array_keys($brandKeys)));
+$report('strings', $unreviewed === [] ? 'ok' : 'drift', ['unreviewed' => $unreviewed, 'left_alone_not_found' => count($gone)]);
+
+// 3. Listener priorities, read from every bootstrap.php without executing it.
+/**
+ * @return list<array{listener: string, priority: int, file: string}>
+ */
+function listeners(string $root, string $event): array
+{
+    $out = [];
+    foreach (files($root, '#/bootstrap\.php$#') as $file) {
+        $src = (string) file_get_contents($file);
+        $at = strpos($src, "'{$event}' =>");
+        $start = $at === false ? false : strpos($src, '[', $at);
+        if ($start === false) {
+            continue;
+        }
+        // The event's listener block: from its `[` to the matching `]`.
+        $depth = 0;
+        for ($end = $start; $end < strlen($src); $end++) {
+            $depth += $src[$end] === '[' ? 1 : ($src[$end] === ']' ? -1 : 0);
+            if ($depth === 0) {
+                break;
+            }
+        }
+        $block = substr($src, $start, $end - $start + 1);
+        preg_match_all('/([\w\\\\]+)::class\s*=>\s*(\[[^\]]*\]|\'[^\']*\'|"[^"]*")/', $block, $m, PREG_SET_ORDER);
+        foreach ($m as $match) {
+            $priority = preg_match('/,\s*(-?\d+)\s*\]$/', $match[2], $p) === 1 ? (int) $p[1] : 0;
+            $out[] = ['listener' => $match[1], 'priority' => $priority, 'file' => substr($file, strlen($root))];
+        }
+    }
+
+    return $out;
+}
+
+$init = listeners($root, 'customizer.init');
+$save = listeners($root, 'config.save');
+
+$export = array_values(array_filter($init, static fn(array $l): bool => $l['listener'] === 'Listener\\LoadConfigData'));
+$late = array_values(array_filter($init, static fn(array $l): bool => $l['listener'] !== 'Listener\\LoadConfigData' && $l['priority'] <= OUR_INIT));
+$exportOk = $export !== [] && max(array_column($export, 'priority')) < OUR_INIT;
+$report('customizer_init_priorities', $exportOk && $late === [] ? 'ok' : 'drift', [
+    'export' => $export,
+    'at_or_below_ours' => $late,
+]);
+
+$early = array_values(array_filter($save, static fn(array $l): bool => $l['priority'] >= OUR_SAVE));
+$report('config_save_priorities', $save !== [] && $early === [] ? 'ok' : 'drift', [
+    'listeners' => count($save),
+    'at_or_above_ours' => $early,
+]);
+
+exit($drift === [] ? 0 : 1);

@@ -9,6 +9,8 @@ parameters:
         - modules/whitelabel-joomla/src
         - modules/whitelabel-joomla/bootstrap.php
         - build/joomla/src
+        - bin/audit
+        - build/joomla/script.php
     stubFiles:
         - stubs/yootheme.stub
         - stubs/wordpress.stub

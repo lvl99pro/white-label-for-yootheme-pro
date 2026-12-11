@@ -27,8 +27,15 @@ namespace Joomla\Database {
 }
 
 namespace Joomla\DI {
+    interface ServiceProviderInterface
+    {
+        public function register(Container $container): void;
+    }
+
     class Container
     {
+        public function set(string $key, mixed $value, bool $shared = false, bool $protected = false): static {}
+
         /**
          * @template T of object
          * @param class-string<T> $id
@@ -93,5 +100,25 @@ namespace Joomla\Event {
     {
         public const HIGH = 100;
         public const NORMAL = 0;
+    }
+}
+
+namespace Joomla\CMS\Installer {
+    class InstallerAdapter {}
+
+    interface InstallerScriptInterface
+    {
+        public function install(InstallerAdapter $adapter): bool;
+        public function update(InstallerAdapter $adapter): bool;
+        public function uninstall(InstallerAdapter $adapter): bool;
+        public function preflight(string $type, InstallerAdapter $adapter): bool;
+        public function postflight(string $type, InstallerAdapter $adapter): bool;
+    }
+}
+
+namespace Joomla\Filesystem {
+    class Folder
+    {
+        public static function delete(string $path): bool {}
     }
 }

@@ -1,5 +1,5 @@
-// Saves the customizer as LOGIN_USER while injecting new values for two protected keys into the
-// real save request. run.sh then reads the stored config: a client must not change them, the
+// Saves the customizer as LOGIN_USER while injecting new values for protected keys into the real
+// save request, including a field a third-party module added to a hidden panel (thirdparty/). run.sh then reads the stored config: a client must not change them, the
 // agency (control) must.
 async page => {
   const base = 'BASE_URL';
@@ -31,6 +31,7 @@ async page => {
     const o = JSON.parse(body);
     o.config.yootheme_apikey = 'E2E-ATTACK';
     o.config.webp = true;
+    o.config.whitelabel_e2e_field = 'E2E-ATTACK';
     injected = true;
     return route.continue({ postData: JSON.stringify(o) });
   });

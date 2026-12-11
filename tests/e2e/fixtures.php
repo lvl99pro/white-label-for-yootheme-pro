@@ -4,8 +4,9 @@
 // rejects it). First argument:
 //   reset    - back up the theme config once, remove plugin settings, files and the test client
 //   client   - (re)create the test client (editor + edit_theme_options); prints {"user","password"}
-//   sentinel - write known values for two protected keys into the theme config
+//   sentinel - write known values for protected keys (one owned by the e2e third-party field)
 //   state    - print the protected sentinels and the last legitimate change from the theme config
+//   locale   - set the test client's locale to de_DE
 //   cleanup  - restore the theme config from the backup, remove settings, files and the test client
 //
 // The sandbox is shared with other sessions: only the plugin's own option, its uploads folder, the
@@ -68,13 +69,25 @@ switch ($mode) {
         $c = $config();
         $c['yootheme_apikey'] = 'E2E-SENTINEL';
         $c['webp'] = false;
+        $c['whitelabel_e2e_field'] = 'E2E-SENTINEL';
         set_theme_mod('config', json_encode($c, JSON_UNESCAPED_SLASHES));
         echo json_encode(['ok' => true]);
         break;
 
     case 'state':
         $c = $config();
-        echo json_encode(['apikey' => $c['yootheme_apikey'] ?? null, 'webp' => $c['webp'] ?? null, 'cmonitor' => $c['cmonitor_api'] ?? null]);
+        echo json_encode(['apikey' => $c['yootheme_apikey'] ?? null, 'webp' => $c['webp'] ?? null, 'cmonitor' => $c['cmonitor_api'] ?? null, 'thirdparty' => $c['whitelabel_e2e_field'] ?? null]);
+        break;
+
+    case 'locale':
+        $user = get_user_by('login', WL_E2E_USER);
+        echo json_encode(['ok' => $user && update_user_meta($user->ID, 'locale', 'de_DE') !== false]);
+        break;
+
+    case 'leftovers':
+        // After `wp plugin uninstall`: the plugin's option and generated files must be gone.
+        $dir = rtrim(wp_upload_dir(null, false)['basedir'], '/') . '/whitelabel';
+        echo json_encode(['option' => get_option('whitelabel') !== false, 'dir' => is_dir($dir)]);
         break;
 
     case 'cleanup':

@@ -6,6 +6,7 @@
     <creationDate>{{DATE}}</creationDate>
     <license>GPL-2.0-or-later</license>
     <namespace path="src">Joomla\Plugin\System\WhiteLabel</namespace>
+    <scriptfile>script.php</scriptfile>
     <files>
         <folder plugin="whitelabel">services</folder>
         <folder>src</folder>

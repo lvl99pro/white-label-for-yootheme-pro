@@ -3,7 +3,8 @@
 // Joomla e2e fixtures, run inside the Joomla container: php joomla-fixtures.php <mode>
 //   reset    - back up the YOOtheme style params and update-site key once; clear plugin params and
 //              cache files; enable the plugin. Prints {"theme_id", "extension_id"}.
-//   sentinel - webp=false in the style config; a marker key on the YOOtheme update site
+//   sentinel - webp=false and the e2e third-party field in the style config; a marker key on the
+//              YOOtheme update site
 //   state    - print webp, the last legitimate change and the update-site key
 //   cleanup  - restore params and update-site key from the backup; clear and disable the plugin
 //
@@ -73,6 +74,7 @@ switch ($mode) {
         $pa = $params();
         $co = $config();
         $co['webp'] = false;
+        $co['whitelabel_e2e_field'] = 'E2E-SENTINEL';
         unset($co['yootheme_apikey']);
         $pa['config'] = json_encode($co, JSON_UNESCAPED_SLASHES);
         $one("UPDATE {$p}template_styles SET params = ? WHERE id = ?", 'si', json_encode($pa, JSON_UNESCAPED_SLASHES), $themeId);
@@ -85,6 +87,7 @@ switch ($mode) {
         echo json_encode([
             'webp' => $co['webp'] ?? null,
             'cmonitor' => $co['cmonitor_api'] ?? null,
+            'thirdparty' => $co['whitelabel_e2e_field'] ?? null,
             'site_key' => $one("SELECT extra_query FROM {$p}update_sites WHERE update_site_id = ?", 'i', $siteId),
         ]);
         break;

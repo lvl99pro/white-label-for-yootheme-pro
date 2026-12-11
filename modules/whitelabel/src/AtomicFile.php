@@ -9,10 +9,14 @@ final class AtomicFile
 {
     public static function writeOnce(string $path, string $content): void
     {
-        if (is_file($path)) {
-            return;
+        if (!is_file($path)) {
+            self::replace($path, $content);
         }
+    }
 
+    /** Writes or overwrites `$path`; the rename is atomic on the same filesystem. */
+    public static function replace(string $path, string $content): void
+    {
         $dir = dirname($path);
         if (!is_dir($dir) && !mkdir($dir, 0o755, true) && !is_dir($dir)) {
             throw new \RuntimeException("whitelabel: cannot create {$dir}");

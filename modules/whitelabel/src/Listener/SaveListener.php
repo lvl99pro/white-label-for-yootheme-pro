@@ -6,6 +6,7 @@ namespace WhiteLabel\Listener;
 
 use WhiteLabel\Log;
 use WhiteLabel\Platform;
+use WhiteLabel\ProtectedKeyStore;
 use WhiteLabel\SaveGuard;
 
 /**
@@ -28,7 +29,8 @@ final class SaveListener
             return $values;
         }
 
-        $result = SaveGuard::apply($values, $this->platform->storedThemeConfig());
+        $keys = ProtectedKeyStore::load($this->platform->cacheDir());
+        $result = SaveGuard::apply($values, $this->platform->storedThemeConfig(), $keys);
 
         if ($result['reset'] !== []) {
             // Key names only, never values: one of them is the API key.
