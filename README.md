@@ -7,8 +7,26 @@ YOOtheme and YOOtheme Pro are trademarks of YOOtheme GmbH. This project is not a
 it only uses YOOtheme Pro's public extension points and ships no YOOtheme code.
 
 - **Spec:** [`../docs/specs/white-label.md`](../docs/specs/white-label.md)
-- **Status:** M0 (WordPress), M1 (Joomla 6) and M2 (release audit, locales, third-party fields) done.
-  Tested with YOOtheme Pro 5.0.56.
+- **Status:** 0.1.0 (release candidate). Changes: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Requirements
+
+| | Required | Tested |
+|---|---|---|
+| YOOtheme Pro | 5.0.x | 5.0.56 |
+| WordPress | 6.4 or newer | 7.1 |
+| Joomla | 6 | 6.2 |
+| PHP | 8.1 or newer | 8.4 (8.1 checked statically only) |
+
+## Install
+
+- **WordPress:** Plugins → Add New → Upload Plugin, choose `whitelabel-wordpress-<version>.zip`, then
+  activate. Set the brand under Settings → White Label.
+- **Joomla:** System → Install → Extensions, upload `whitelabel-joomla-<version>.zip`. The plugin is
+  installed disabled: enable "System - White Label for YOOtheme Pro" in System → Plugins and set the
+  brand in its options.
+
+Without YOOtheme Pro active, the plugin does nothing (WordPress shows an admin notice).
 
 ## What it does
 
@@ -27,8 +45,23 @@ A **client** is a user who can open the customizer but is not the agency:
 | WordPress | `edit_theme_options` | `manage_options` (default) |
 | Joomla | `core.edit` on `com_templates` | `core.admin`, i.e. Super Users (default) |
 
-On Joomla the default Manager group cannot open the customizer; give clients the Administrator group
-or `core.edit` on Templates.
+### Who can be a client
+
+The plugin protects the agency's settings from users who can edit the theme. It cannot protect them
+from users who can manage extensions, because those users can switch the plugin off. So a client must
+**not** be able to install, activate or configure extensions:
+
+- **WordPress:** give clients `edit_theme_options` without `activate_plugins`, `install_plugins` or
+  `manage_options` (for example an Editor with that one extra capability).
+- **Joomla:** the default Manager group cannot open the customizer, and the Administrator group can
+  manage extensions. Create a group that may log in to the administrator and has `core.manage` and
+  `core.edit` on Templates only. (The e2e suite uses the Administrator group, which also shows that the
+  plugin refuses option changes from it; this recommended group is not covered by the suite.)
+- In both cases, lock the critical settings with constants (below), at least `WHITELABEL_HIDE_TECHNICAL`.
+
+**Known limit: scripts.** YOOtheme lets anyone who can open the customizer add JavaScript to the site
+(Settings → Scripts, and code in builder elements). A client with bad intent could use it against the
+agency's own logged-in session. Give customizer access only to clients you trust with the site's code.
 
 ## Settings
 
@@ -53,10 +86,15 @@ Not renamed, by design:
 - on Joomla, the template name in the Templates list (Joomla does not translate it) and the titles
   "YOOtheme - Default" and "YOOtheme Link" (database rows you rename once in the admin).
 
-**How third-party fields are covered:** when anyone opens the customizer, the plugin reads the hidden
-panels, including fields added by other extensions at `customizer.init` priority -10 or higher, and
-stores their key names in `protected-keys.json` next to its generated files. The save guard protects
-those keys plus a fixed list. An extension that adds fields at a priority below -15 is not seen.
+**How the guard works:**
+- **Which keys:** when anyone opens the customizer, the plugin reads the hidden panels, including fields
+  other extensions add at `customizer.init` priority -10 or higher, and stores their key names in
+  YOOtheme's storage (in the database). The guard protects those keys plus a fixed list. An extension
+  that adds fields at a priority below -15 is not seen.
+- **Where:** YOOtheme's customizer save, and on Joomla also the template style form (`com_templates`).
+- **The API key** is removed from the customizer data that a client's browser receives.
+- **Settings:** only the agency can change the plugin's own settings (WordPress: also through
+  `options.php`; Joomla: the plugin options form).
 
 ## Development
 
@@ -70,15 +108,17 @@ tests/e2e/run.sh        # browser checks on the page-builder sandbox (WordPress 
 
 `tests/e2e/run.sh [wordpress|joomla|all]` does the following on each CMS:
 1. builds and installs the plugin;
-2. runs the checks (62 in total): agency, client, a tampered save as client and the same as agency
+2. runs the checks (74 in total): agency, client, a tampered save as client and the same as agency
    for control (including a field added by a stand-in third-party module, `tests/e2e/thirdparty/`),
-   a German locale (WordPress), plugin off, then uninstall;
+   the API key kept out of the client's page, on Joomla the template style form and the plugin
+   options, a German locale (WordPress), plugin off, then uninstall;
 3. restores the theme config and, on Joomla, the YOOtheme update-site key, deletes the test user and
    removes the plugin.
 
 The sandbox is shared: while it runs, admins there see the test brand. Do not run it while another
 suite saves the same customizer (e.g. Layout Sync's e2e): concurrent saves make the tamper checks
-fail.
+fail. A script that returns no results at all (a stalled browser) is run once more and logged as
+`RETRY`; assertion failures are never retried.
 
 ### Supporting a new YOOtheme release
 

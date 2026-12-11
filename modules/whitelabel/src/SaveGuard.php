@@ -28,6 +28,10 @@ final class SaveGuard
                 $reset[] = $key;
             }
 
+            // YOOtheme's Arr::get reads a literal top-level "a.b" before walking the path: drop it.
+            if (count($path) > 1) {
+                unset($values[$key]);
+            }
             $values = $had ? self::set($values, $path, $old) : self::remove($values, $path);
         }
 

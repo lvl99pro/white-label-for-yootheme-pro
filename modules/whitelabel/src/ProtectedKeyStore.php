@@ -4,33 +4,35 @@ declare(strict_types=1);
 
 namespace WhiteLabel;
 
+use YOOtheme\Storage;
+
 /**
  * Carries the keys derived by `PanelFields` from the customizer request (where panels are known) to
- * the save request (where they are not). A client must open the customizer before saving, so the
- * file is refreshed by the same session that saves. `ProtectedKeys::CONFIG_KEYS` stays the floor
- * when the file is missing or unreadable.
+ * the save requests (where they are not). Kept in YOOtheme's Storage, which lives in the database
+ * (WordPress option `yootheme`, Joomla `#__extensions.custom_data`), so clearing a cache cannot
+ * drop it. `ProtectedKeys::CONFIG_KEYS` stays the floor when nothing is stored.
  */
 final class ProtectedKeyStore
 {
-    private const FILE = 'protected-keys.json';
+    public const STORAGE_KEY = 'whitelabel_protected_keys';
 
     /** @param list<string> $keys */
-    public static function save(string $dir, array $keys): void
+    public static function save(Storage $storage, array $keys): void
     {
-        $json = (string) json_encode($keys, JSON_UNESCAPED_SLASHES);
-        $path = $dir . '/' . self::FILE;
-
-        if (!is_file($path) || file_get_contents($path) !== $json) {
-            AtomicFile::replace($path, $json);
+        if ($storage->get(self::STORAGE_KEY) !== $keys) {
+            $storage->set(self::STORAGE_KEY, $keys);
         }
     }
 
-    /** @return list<string> the floor plus the stored keys, sorted and unique */
-    public static function load(string $dir): array
+    /** @return list<string> */
+    public static function load(Storage $storage): array
     {
-        $path = $dir . '/' . self::FILE;
-        $raw = is_file($path) ? file_get_contents($path) : false;
-        $stored = is_string($raw) ? json_decode($raw, true) : null;
+        return self::merge($storage->get(self::STORAGE_KEY));
+    }
+
+    /** @return list<string> the floor plus the valid stored keys, sorted and unique */
+    public static function merge(mixed $stored): array
+    {
         $keys = ProtectedKeys::CONFIG_KEYS;
 
         foreach (is_array($stored) ? $stored : [] as $key) {

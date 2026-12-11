@@ -6,12 +6,14 @@ namespace Joomla\Plugin\System\WhiteLabel\Extension;
 
 defined('_JEXEC') or exit;
 
+use Joomla\CMS\Event\Model\BeforeSaveEvent;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\Event\Priority;
 use Joomla\Event\SubscriberInterface;
 use WhiteLabel\Joomla\BrandLanguage;
 use WhiteLabel\Joomla\JoomlaPlatform;
 use WhiteLabel\Log;
+use WhiteLabel\SaveGuard;
 use YOOtheme\Application;
 
 // Based on the YOOtheme Starter Plugin entry file (MIT, see NOTICE).
@@ -19,8 +21,11 @@ final class WhiteLabel extends CMSPlugin implements SubscriberInterface
 {
     public static function getSubscribedEvents(): array
     {
-        // YOOtheme boots at onAfterInitialise with Priority::HIGH; run right after it.
-        return ['onAfterInitialise' => ['onAfterInitialise', Priority::NORMAL]];
+        return [
+            // YOOtheme boots at onAfterInitialise with Priority::HIGH; run right after it.
+            'onAfterInitialise' => ['onAfterInitialise', Priority::NORMAL],
+            'onExtensionBeforeSave' => 'onExtensionBeforeSave',
+        ];
     }
 
     public function onAfterInitialise(): void
@@ -48,5 +53,50 @@ final class WhiteLabel extends CMSPlugin implements SubscriberInterface
         }
 
         Application::getInstance()->load(dirname(__DIR__, 2) . '/modules/*/bootstrap.php');
+    }
+
+    /**
+     * Saves outside YOOtheme's customizer, which its `config.save` guard never sees:
+     * - this plugin's own options (com_plugins): agency only, or a client could switch the guard off;
+     * - a template style saved through com_templates (`jform[params][config]`): same guard as the
+     *   customizer save.
+     */
+    public function onExtensionBeforeSave(BeforeSaveEvent $event): void
+    {
+        $table = $event->getItem();
+        $platform = new JoomlaPlatform();
+
+        if ($event->getContext() === 'com_plugins.plugin'
+            && ($table->element ?? null) === 'whitelabel' && ($table->folder ?? null) === 'system'
+            && !$platform->isAgency()) {
+            Log::write('WARN', 'settings_change_refused', ['user' => $this->getApplication()->getIdentity()?->id]);
+            $table->setError('White Label: only the agency may change these settings.');
+            $event->addResult(false);
+
+            return;
+        }
+
+        if ($event->getContext() !== 'com_templates.style' || ($table->template ?? null) !== 'yootheme'
+            || !$platform->settings()->hideTechnical || !$platform->isClient()) {
+            return;
+        }
+
+        $params = json_decode((string) ($table->params ?? ''), true);
+        $config = is_array($params) && is_string($params['config'] ?? null) ? json_decode($params['config'], true) : null;
+        if (!is_array($params) || !is_array($config)) {
+            return;
+        }
+
+        // YOOtheme is not booted in com_templates requests: read its storage from the database.
+        $keys = JoomlaPlatform::protectedKeys();
+        $stored = JoomlaPlatform::styleConfig($event->getIsNew() ? 0 : (int) ($table->id ?? 0));
+        $result = SaveGuard::apply($config, $stored, $keys);
+
+        $params['config'] = json_encode($result['values'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $table->params = json_encode($params, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        if ($result['reset'] !== []) {
+            Log::write('WARN', 'protected_keys_reset', ['keys' => $result['reset'], 'via' => 'com_templates']);
+        }
     }
 }

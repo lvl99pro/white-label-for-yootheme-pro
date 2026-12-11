@@ -88,8 +88,15 @@ switch ($mode) {
             'webp' => $co['webp'] ?? null,
             'cmonitor' => $co['cmonitor_api'] ?? null,
             'thirdparty' => $co['whitelabel_e2e_field'] ?? null,
+            'hide_technical' => json_decode((string) $one("SELECT params FROM {$p}extensions WHERE type = 'plugin' AND folder = 'system' AND element = 'whitelabel'"), true)['hide_technical'] ?? null,
             'site_key' => $one("SELECT extra_query FROM {$p}update_sites WHERE update_site_id = ?", 'i', $siteId),
         ]);
+        break;
+
+    case 'storage':
+        // YOOtheme's storage (custom_data of its system plugin): our key, and how many keys in total.
+        $s = json_decode((string) $one("SELECT custom_data FROM {$p}extensions WHERE type = 'plugin' AND folder = 'system' AND element = 'yootheme'"), true);
+        echo json_encode(['storage' => is_array($s) && array_key_exists('whitelabel_protected_keys', $s), 'storage_size' => is_array($s) ? count($s) : -1]);
         break;
 
     case 'cleanup':

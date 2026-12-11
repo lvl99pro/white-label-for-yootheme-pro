@@ -33,6 +33,22 @@ final class SettingsPage
         );
     }
 
+    /**
+     * `pre_update_option_whitelabel`: wp-admin/options.php lets any `manage_options` user write any
+     * option, so a client with that capability (when the agency capability is stricter) could switch
+     * the guard off. Only the agency, or WP-CLI, may change the settings.
+     */
+    public function guardOption(mixed $value, mixed $old): mixed
+    {
+        if ((defined('WP_CLI') && WP_CLI) || current_user_can($this->platform->settings()->agencyCapability)) {
+            return $value;
+        }
+
+        Log::write('WARN', 'settings_change_refused', ['user' => get_current_user_id()]);
+
+        return $old;
+    }
+
     public function save(): void
     {
         $settings = $this->platform->settings();

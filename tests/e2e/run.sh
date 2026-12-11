@@ -81,11 +81,14 @@ run() {
     shift 2
     local code="$work/$label.js"
     sed -e '' "$@" "$root/tests/e2e/$file" >"$code"
-    # A dialog left open by the previous script (beforeunload) blocks every command; dismiss it.
-    taskset -c 0-7 "$cli" -s="$session" dialog-accept >/dev/null 2>&1 || true
-    taskset -c 0-7 "$cli" -s="$session" --raw run-code --filename="$code" >"$work/out" || true
-    # shellcheck disable=SC2016 # the ${...} below is JavaScript, not shell
-    node -e '
+    local attempt status
+    for attempt in 1 2; do
+        # A dialog left open by the previous script (beforeunload) blocks every command; dismiss it.
+        taskset -c 0-7 "$cli" -s="$session" dialog-accept >/dev/null 2>&1 || true
+        taskset -c 0-7 "$cli" -s="$session" --raw run-code --filename="$code" >"$work/out" || true
+        status=0
+        # shellcheck disable=SC2016 # the ${...} below is JavaScript, not shell
+        node -e '
       const raw = require("fs").readFileSync(process.argv[1], "utf8").trim();
       let results;
       try { results = JSON.parse(raw); if (typeof results === "string") results = JSON.parse(results); }
@@ -97,7 +100,16 @@ run() {
       }
       console.log(`${results.length - failed}/${results.length} passed (${process.argv[2]})\n`);
       process.exit(failed ? 1 : 0);
-    ' "$work/out" "$label" || failed=1
+    ' "$work/out" "$label" || status=$?
+        # Exit 2 = no results at all (the browser stalled, e.g. a customizer that never loaded in the
+        # shared sandbox): run the script once more, visibly. Assertion failures (exit 1) are final.
+        if [[ "$status" -eq 2 && "$attempt" -eq 1 ]]; then
+            echo "RETRY $label (no results: browser stalled)"
+            continue
+        fi
+        if [[ "$status" -ne 0 ]]; then failed=1; fi
+        break
+    done
 }
 
 # expect_state <label> <want> <got>
@@ -150,13 +162,13 @@ if [[ "$target" == wordpress || "$target" == all ]]; then
     echo "== WordPress: save guard"
     wp_fixture sentinel >/dev/null
     tamper_wp=(-e "s#BASE_URL#http://localhost:8080#" -e "s#THEME_ID#0#")
-    run tamper.e2e.js wordpress-tamper-client "${tamper_wp[@]}" -e "s#LOGIN_USER#${user}#" -e "s#LOGIN_PASSWORD#${pass}#" -e "s#LEGIT_VALUE#client-change#" -e "s#LABEL#client#g"
+    run tamper.e2e.js wordpress-tamper-client "${tamper_wp[@]}" -e "s#LOGIN_USER#${user}#" -e "s#LOGIN_PASSWORD#${pass}#" -e "s#LEGIT_VALUE#client-change#" -e "s#LABEL#client#g" -e "s#EXPECT_KEY#absent#g"
     state="$(wp_fixture state)"
     expect_state "guard: client cannot change protected keys, legitimate change saved" \
         "E2E-SENTINEL|false|client-change" "$(json_field "$state" apikey)|$(json_field "$state" webp)|$(json_field "$state" cmonitor)"
     expect_state "guard: client cannot change a third-party field in a hidden panel" "E2E-SENTINEL" "$(json_field "$state" thirdparty)"
     log_checks "$wp_cid" wordpress
-    run tamper.e2e.js wordpress-tamper-agency "${tamper_wp[@]}" -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-change#" -e "s#LABEL#agency control#g"
+    run tamper.e2e.js wordpress-tamper-agency "${tamper_wp[@]}" -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-change#" -e "s#LABEL#agency control#g" -e "s#EXPECT_KEY#present#g"
     state="$(wp_fixture state)"
     expect_state "guard: agency (control) changes protected keys" \
         "E2E-ATTACK|true|agency-change" "$(json_field "$state" apikey)|$(json_field "$state" webp)|$(json_field "$state" cmonitor)"
@@ -168,13 +180,25 @@ if [[ "$target" == wordpress || "$target" == all ]]; then
     run locale.e2e.js wordpress-locale -e "s#BRAND_VALUE#${brand}#g" -e "s#CLIENT_USER#${user}#" -e "s#CLIENT_PASSWORD#${pass}#"
 
     echo "== WordPress: plugin off"
-    wp plugin deactivate white-label >/dev/null
+    # wp-cli runs in a throwaway container and can fail transiently; verify, retry once, else abort.
+    for _ in 1 2; do
+        wp plugin deactivate white-label >/dev/null || true
+        [[ "$(wp plugin get white-label --field=status | tail -1)" == inactive ]] && break
+    done
+    if [[ "$(wp plugin get white-label --field=status | tail -1)" != inactive ]]; then
+        echo "e2e: plugin did not deactivate" >&2
+        exit 2
+    fi
     run inactive.e2e.js wordpress-inactive
 
     echo "== WordPress: uninstall"
-    wp plugin uninstall white-label >/dev/null
+    before="$(wp_fixture leftovers)"
+    wp plugin uninstall white-label --deactivate >/dev/null
     left="$(wp_fixture leftovers)"
     expect_state "uninstall: option and generated files removed" "false|false" "$(json_field "$left" option)|$(json_field "$left" dir)"
+    # Only our key leaves YOOtheme's shared storage; every other entry stays.
+    expect_state "uninstall: only our key removed from YOOtheme storage" \
+        "true|false|$(( $(json_field "$before" storage_size) - 1 ))" "$(json_field "$before" storage)|$(json_field "$left" storage)|$(json_field "$left" storage_size)"
     echo
 fi
 
@@ -205,18 +229,34 @@ if [[ "$target" == joomla || "$target" == all ]]; then
     echo "== Joomla: save guard"
     joomla_fixture sentinel >/dev/null
     tamper_j=(-e "s#BASE_URL#http://localhost:8090#" -e "s#THEME_ID#${theme_id}#g")
-    run tamper.e2e.js joomla-tamper-client "${tamper_j[@]}" -e "s#LOGIN_USER#${j_user}#" -e "s#LOGIN_PASSWORD#${j_pass}#" -e "s#LEGIT_VALUE#client-change#" -e "s#LABEL#client#g"
+    run tamper.e2e.js joomla-tamper-client "${tamper_j[@]}" -e "s#LOGIN_USER#${j_user}#" -e "s#LOGIN_PASSWORD#${j_pass}#" -e "s#LEGIT_VALUE#client-change#" -e "s#LABEL#client#g" -e "s#EXPECT_KEY#absent#g"
     state="$(joomla_fixture state)"
     # The client has installer rights, so without the guard YOOtheme would write E2E-ATTACK to the update site.
     expect_state "guard: client cannot change protected keys or the update-site key" \
         "false|client-change|key=E2E-MARKER" "$(json_field "$state" webp)|$(json_field "$state" cmonitor)|$(json_field "$state" site_key)"
     expect_state "guard: client cannot change a third-party field in a hidden panel" "E2E-SENTINEL" "$(json_field "$state" thirdparty)"
     log_checks "$j_cid" joomla
-    run tamper.e2e.js joomla-tamper-agency "${tamper_j[@]}" -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-change#" -e "s#LABEL#agency control#g"
+    run tamper.e2e.js joomla-tamper-agency "${tamper_j[@]}" -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-change#" -e "s#LABEL#agency control#g" -e "s#EXPECT_KEY#present#g"
     state="$(joomla_fixture state)"
     expect_state "guard: agency (control) changes protected keys and the update-site key" \
         "true|agency-change|key=E2E-ATTACK" "$(json_field "$state" webp)|$(json_field "$state" cmonitor)|$(json_field "$state" site_key)"
     expect_state "guard: agency (control) changes the third-party field" "E2E-ATTACK" "$(json_field "$state" thirdparty)"
+    echo
+
+    echo "== Joomla: saves outside the customizer"
+    joomla_fixture sentinel >/dev/null
+    style_j=(-e "s#THEME_ID#${theme_id}#g")
+    run joomla-style-tamper.e2e.js joomla-style-client "${style_j[@]}" -e "s#LOGIN_USER#${j_user}#" -e "s#LOGIN_PASSWORD#${j_pass}#" -e "s#LEGIT_VALUE#client-form#" -e "s#LABEL#client#g"
+    state="$(joomla_fixture state)"
+    expect_state "style form: client cannot change protected keys, legitimate change saved" \
+        "false|E2E-SENTINEL|client-form" "$(json_field "$state" webp)|$(json_field "$state" thirdparty)|$(json_field "$state" cmonitor)"
+    run joomla-style-tamper.e2e.js joomla-style-agency "${style_j[@]}" -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-form#" -e "s#LABEL#agency control#g"
+    state="$(joomla_fixture state)"
+    expect_state "style form: agency (control) changes protected keys" \
+        "true|E2E-ATTACK|agency-form" "$(json_field "$state" webp)|$(json_field "$state" thirdparty)|$(json_field "$state" cmonitor)"
+    run joomla-plugin-tamper.e2e.js joomla-plugin-client -e "s#LOGIN_USER#${j_user}#" -e "s#LOGIN_PASSWORD#${j_pass}#" -e "s#EXTENSION_ID#${ext_id}#g"
+    state="$(joomla_fixture state)"
+    expect_state "plugin options: hide_technical unchanged after the client's attempt" "1" "$(json_field "$state" hide_technical)"
     echo
 
     echo "== Joomla: plugin off"
@@ -224,7 +264,11 @@ if [[ "$target" == joomla || "$target" == all ]]; then
     run joomla-inactive.e2e.js joomla-inactive
 
     echo "== Joomla: uninstall"
+    before="$(joomla_fixture storage)"
     joomla_cli extension:remove "$ext_id" >/dev/null
+    left="$(joomla_fixture storage)"
+    expect_state "uninstall: only our key removed from YOOtheme storage" \
+        "true|false|$(( $(json_field "$before" storage_size) - 1 ))" "$(json_field "$before" storage)|$(json_field "$left" storage)|$(json_field "$left" storage_size)"
     if docker exec "$j_cid" test -e /var/www/html/cache/whitelabel; then
         result "uninstall: cache/whitelabel removed" fail "directory still present"
     else

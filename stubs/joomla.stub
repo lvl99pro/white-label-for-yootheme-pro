@@ -13,14 +13,20 @@ namespace Joomla\Database {
         public function from(string $table): static;
         /** @param string|array<int, string> $conditions */
         public function where(string|array $conditions): static;
+        public function update(string $table): static;
+        /** @param string|list<string> $conditions */
+        public function set(string|array $conditions): static;
+        /** @param string|list<string> $columns */
+        public function order(string|array $columns): static;
         public function bind(string $key, mixed &$value): static;
     }
 
     interface DatabaseInterface
     {
         public function getQuery(bool $new = false): QueryInterface;
-        public function setQuery(QueryInterface|string $query): static;
+        public function setQuery(QueryInterface|string $query, int $offset = 0, int $limit = 0): static;
         public function loadResult(): mixed;
+        public function execute(): mixed;
         /** @param string|array<int, string> $name */
         public function quoteName(string|array $name): string;
     }
@@ -64,6 +70,8 @@ namespace Joomla\CMS\Language {
 namespace Joomla\CMS\User {
     class User
     {
+        public int $id = 0;
+
         public function authorise(string $action, ?string $assetname = null): bool {}
     }
 }
@@ -120,5 +128,23 @@ namespace Joomla\Filesystem {
     class Folder
     {
         public static function delete(string $path): bool {}
+    }
+}
+
+namespace Joomla\CMS\Event\Model {
+    class BeforeSaveEvent
+    {
+        public function getContext(): string {}
+        public function getItem(): \Joomla\CMS\Table\Table {}
+        public function getIsNew(): bool {}
+        public function addResult(mixed $data): void {}
+    }
+}
+
+namespace Joomla\CMS\Table {
+    /** As in Joomla, Table extends stdClass: columns are dynamic properties. */
+    abstract class Table extends \stdClass
+    {
+        public function setError(string $error): void {}
     }
 }

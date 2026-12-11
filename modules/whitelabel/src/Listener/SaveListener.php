@@ -8,6 +8,7 @@ use WhiteLabel\Log;
 use WhiteLabel\Platform;
 use WhiteLabel\ProtectedKeyStore;
 use WhiteLabel\SaveGuard;
+use YOOtheme\Storage;
 
 /**
  * `config.save` filter at +10, BEFORE YOOtheme's own filters: on Joomla, SaveInstallerApiKey (0)
@@ -15,7 +16,10 @@ use WhiteLabel\SaveGuard;
  */
 final class SaveListener
 {
-    public function __construct(private readonly Platform $platform) {}
+    public function __construct(
+        private readonly Platform $platform,
+        private readonly Storage $storage,
+    ) {}
 
     /**
      * @param array<mixed> $values
@@ -29,7 +33,7 @@ final class SaveListener
             return $values;
         }
 
-        $keys = ProtectedKeyStore::load($this->platform->cacheDir());
+        $keys = ProtectedKeyStore::load($this->storage);
         $result = SaveGuard::apply($values, $this->platform->storedThemeConfig(), $keys);
 
         if ($result['reset'] !== []) {

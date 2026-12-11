@@ -61,24 +61,19 @@ it('accepts only plain or dotted config key names', function (string $name, bool
     ['edge_images', true], ['a.b-c', true], ['_private', false], ['a..b', false], ['../x', false], ['', false], ['a b', false],
 ]);
 
-it('stores derived keys, loads them over the fixed floor, ignores junk', function () {
-    $dir = tempDir();
+it('merges stored derived keys over the fixed floor and ignores junk', function () {
+    $floor = collect_sorted(ProtectedKeys::CONFIG_KEYS);
 
-    expect(ProtectedKeyStore::load($dir))->toBe(collect_sorted(ProtectedKeys::CONFIG_KEYS));
+    expect(ProtectedKeyStore::merge(null))->toBe($floor)
+        ->and(ProtectedKeyStore::merge('not a list'))->toBe($floor)
+        ->and(ProtectedKeyStore::merge(['edge_images', 'webp']))->toContain('edge_images', 'yootheme_apikey')
+        ->and(ProtectedKeyStore::merge(['ok_key', '../evil', 5, null, '_x']))->toContain('ok_key')->not->toContain('../evil', '_x');
+});
 
-    ProtectedKeyStore::save($dir, ['edge_images', 'webp']);
-    $mtime = filemtime($dir . '/protected-keys.json');
-    ProtectedKeyStore::save($dir, ['edge_images', 'webp']);
-    expect(filemtime($dir . '/protected-keys.json'))->toBe($mtime)
-        ->and(ProtectedKeyStore::load($dir))->toContain('edge_images', 'yootheme_apikey');
+it('drops a literal top-level dotted key that shadows a protected path', function () {
+    $result = SaveGuard::apply(['licence.owner' => 'Client', 'licence' => ['owner' => 'Client']], ['licence' => ['owner' => 'Agency']], ['licence.owner']);
 
-    file_put_contents($dir . '/protected-keys.json', '["ok_key", "../evil", 5, null]');
-    expect(ProtectedKeyStore::load($dir))->toContain('ok_key')->not->toContain('../evil');
-
-    file_put_contents($dir . '/protected-keys.json', 'not json');
-    expect(ProtectedKeyStore::load($dir))->toBe(collect_sorted(ProtectedKeys::CONFIG_KEYS));
-
-    removeTree($dir);
+    expect($result['values'])->toBe(['licence' => ['owner' => 'Agency']]);
 });
 
 it('guards dotted keys and leaves sibling values alone', function () {

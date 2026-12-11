@@ -19,6 +19,13 @@ class Config
     public function del(string $key): static {}
 }
 
+abstract class Storage
+{
+    public function get(string $key, mixed $default = null): mixed {}
+
+    public function set(string $key, mixed $value): static {}
+}
+
 class Translator
 {
     public function addResource(mixed $resource, ?string $locale = null): static {}

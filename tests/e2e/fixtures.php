@@ -87,7 +87,8 @@ switch ($mode) {
     case 'leftovers':
         // After `wp plugin uninstall`: the plugin's option and generated files must be gone.
         $dir = rtrim(wp_upload_dir(null, false)['basedir'], '/') . '/whitelabel';
-        echo json_encode(['option' => get_option('whitelabel') !== false, 'dir' => is_dir($dir)]);
+        $storage = json_decode((string) get_option('yootheme', ''), true);
+        echo json_encode(['option' => get_option('whitelabel') !== false, 'dir' => is_dir($dir), 'storage' => is_array($storage) && array_key_exists('whitelabel_protected_keys', $storage), 'storage_size' => is_array($storage) ? count($storage) : -1]);
         break;
 
     case 'cleanup':

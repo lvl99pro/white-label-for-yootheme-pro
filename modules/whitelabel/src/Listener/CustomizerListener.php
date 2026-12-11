@@ -13,6 +13,7 @@ use WhiteLabel\ProtectedKeyStore;
 use WhiteLabel\Strings;
 use YOOtheme\Config;
 use YOOtheme\Metadata;
+use YOOtheme\Storage;
 use YOOtheme\Translator;
 
 /**
@@ -27,6 +28,7 @@ final class CustomizerListener
         private readonly Translator $translator,
         private readonly Metadata $metadata,
         private readonly Platform $platform,
+        private readonly Storage $storage,
     ) {}
 
     public function handle(): void
@@ -57,12 +59,7 @@ final class CustomizerListener
 
         if ($settings->hideTechnical) {
             // Before pruning: the save request needs the keys of the panels about to be removed.
-            try {
-                ProtectedKeyStore::save($this->platform->cacheDir(), PanelFields::keys($customizer));
-            } catch (\RuntimeException $e) {
-                // Degraded: the guard falls back to ProtectedKeys::CONFIG_KEYS.
-                Log::write('WARN', 'protected_keys_unavailable', ['reason' => $e->getMessage()]);
-            }
+            ProtectedKeyStore::save($this->storage, PanelFields::keys($customizer));
         }
 
         if ($this->platform->isClient() && ($settings->hideTechnical || $settings->hideHelp)) {

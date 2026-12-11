@@ -41,11 +41,24 @@ async page => {
 
   // The shared sandbox runs a Layout Sync spike that answers 409 when another tab saved the config
   // after this one opened it. Reload and retry, as a user would.
-  let resp;
+  let resp = null;
+  let keyChecked = false;
   for (let attempt = 1; attempt <= 3; attempt++) {
     await page.goto(customizer);
-    await page.waitForFunction(() => window.yootheme && yootheme.customizer && document.querySelector('.yo-sidebar-logo'), null, { timeout: 30000 });
+    // The shared sandbox sometimes stalls a customizer load: count it as a failed attempt.
+    const loaded = await page.waitForFunction(() => window.yootheme && yootheme.customizer && document.querySelector('.yo-sidebar-logo'), null, { timeout: 45000 }).then(() => true, () => false);
+    if (!loaded) {
+      check(`tamper (LABEL): customizer loaded (attempt ${attempt})`, attempt < 3, 'timeout');
+      continue;
+    }
     await page.waitForTimeout(1500);
+    if (!keyChecked) {
+      keyChecked = true;
+      // The sentinel API key must not reach a client's browser; the agency (control) still gets it.
+      const key = await page.evaluate(() => yootheme.customizer.config?.yootheme_apikey ?? null);
+      const want = 'EXPECT_KEY' === 'present';
+      check('tamper (LABEL): API key in customizer data is EXPECT_KEY', want ? typeof key === 'string' && key.includes('E2E-') : key === null, String(key));
+    }
     await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
     await page.waitForTimeout(800);
     await page.getByRole('link', { name: 'External Services', exact: true }).first().click();
@@ -53,12 +66,14 @@ async page => {
     await page.getByRole('textbox', { name: 'Campaign Monitor API Token' }).fill('LEGIT_VALUE');
     await page.waitForTimeout(800);
     [resp] = await Promise.all([
-      page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes(ajax) && (r.request().postData() || '').includes('"config"'), { timeout: 20000 }),
+      page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes(ajax) && (r.request().postData() || '').includes('"config"'), { timeout: 60000 }),
       page.getByRole('button', { name: 'Save', exact: true }).click(),
     ]);
     if (resp.status() !== 409) break;
   }
   check('tamper (LABEL): save request intercepted and injected', injected);
+  if (!keyChecked) check('tamper (LABEL): API key in customizer data is EXPECT_KEY', false, 'customizer never loaded');
+  if (!resp) return JSON.stringify(results);
   check('tamper (LABEL): save accepted', resp.status() === 200, `status ${resp.status()}`);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 

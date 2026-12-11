@@ -8,6 +8,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\Database\DatabaseInterface;
 use WhiteLabel\Platform;
+use WhiteLabel\ProtectedKeyStore;
 use WhiteLabel\Settings;
 use YOOtheme\Config;
 
@@ -47,16 +48,63 @@ final class JoomlaPlatform implements Platform
             && !$user->authorise($this->settings()->agencyCapability);
     }
 
+    public function isAgency(): bool
+    {
+        $user = Factory::getApplication()->getIdentity();
+
+        return $user !== null && $user->authorise($this->settings()->agencyCapability);
+    }
+
     public function storedThemeConfig(): array
     {
-        $id = (int) app(Config::class)->get('theme.id');
+        return self::styleConfig((int) app(Config::class)->get('theme.id'));
+    }
+
+    /**
+     * Protected keys for saves outside the customizer (com_templates), where YOOtheme is not booted:
+     * reads YOOtheme's storage straight from the custom_data of its system plugin.
+     *
+     * @return list<string>
+     */
+    public static function protectedKeys(): array
+    {
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
+        $element = 'yootheme';
+        $folder = 'system';
+        $query = $db->getQuery(true)
+            ->select($db->quoteName('custom_data'))
+            ->from($db->quoteName('#__extensions'))
+            ->where($db->quoteName('element') . ' = :element')
+            ->where($db->quoteName('folder') . ' = :folder')
+            ->bind(':element', $element)
+            ->bind(':folder', $folder);
+        $storage = json_decode((string) $db->setQuery($query)->loadResult(), true);
+
+        return ProtectedKeyStore::merge(is_array($storage) ? ($storage[ProtectedKeyStore::STORAGE_KEY] ?? null) : null);
+    }
+
+    /**
+     * Theme config stored in a template style; `$id = 0` reads the site's default YOOtheme style
+     * (the baseline for a new style a client creates, e.g. "Save as Copy").
+     *
+     * @return array<mixed>
+     */
+    public static function styleConfig(int $id): array
+    {
         $db = Factory::getContainer()->get(DatabaseInterface::class);
         $query = $db->getQuery(true)
             ->select($db->quoteName('params'))
-            ->from($db->quoteName('#__template_styles'))
-            ->where($db->quoteName('id') . ' = :id')
-            ->bind(':id', $id);
-        $params = json_decode((string) $db->setQuery($query)->loadResult(), true);
+            ->from($db->quoteName('#__template_styles'));
+        if ($id > 0) {
+            $query->where($db->quoteName('id') . ' = :id')->bind(':id', $id);
+        } else {
+            $template = 'yootheme';
+            $query->where($db->quoteName('client_id') . ' = 0')
+                ->where($db->quoteName('template') . ' = :template')
+                ->bind(':template', $template)
+                ->order($db->quoteName('home') . ' DESC, ' . $db->quoteName('id'));
+        }
+        $params = json_decode((string) $db->setQuery($query, 0, 1)->loadResult(), true);
         $config = is_array($params) ? json_decode((string) ($params['config'] ?? ''), true) : null;
 
         return is_array($config) ? $config : [];
