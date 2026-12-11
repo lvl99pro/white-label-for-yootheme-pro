@@ -1,0 +1,46 @@
+{
+    "name": "yootheme-whitelabel/whitelabel",
+    "description": "White Label for YOOtheme Pro: show the agency's brand instead of YOOtheme in the admin, and hide technical panels from clients.",
+    "type": "project",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=8.1"
+    },
+    "require-dev": {
+        "laravel/pint": "1.32.3",
+        "pestphp/pest": "5.3.7",
+        "phpstan/phpstan": "2.4.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "WhiteLabel\\": "modules/whitelabel/src/",
+            "WhiteLabel\\Wordpress\\": "modules/whitelabel-wordpress/src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "WhiteLabel\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "lint": "taskset -c 0-7 pint --test",
+        "fix": "taskset -c 0-7 pint",
+        "analyse": "taskset -c 0-7 phpstan analyse --memory-limit=1G",
+        "test": "taskset -c 0-7 pest --testsuite=Unit",
+        "check": [
+            "@lint",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "config": {
+        "platform": {
+            "php": "8.4.28"
+        },
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "stable"
+}

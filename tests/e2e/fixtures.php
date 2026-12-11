@@ -1,0 +1,94 @@
+<?php
+
+// e2e fixtures, run with `wp eval-file` inside the sandbox (no declare(strict_types): eval-file
+// rejects it). First argument:
+//   reset    - back up the theme config once, remove plugin settings, files and the test client
+//   client   - (re)create the test client (editor + edit_theme_options); prints {"user","password"}
+//   sentinel - write known values for two protected keys into the theme config
+//   state    - print the protected sentinels and the last legitimate change from the theme config
+//   cleanup  - restore the theme config from the backup, remove settings, files and the test client
+//
+// The sandbox is shared with other sessions: only the plugin's own option, its uploads folder, the
+// user `whitelabel_e2e_client` and the theme config (restored byte for byte) are touched.
+
+const WL_E2E_USER = 'whitelabel_e2e_client';
+const WL_E2E_BACKUP = 'whitelabel_e2e_config_backup';
+
+require_once ABSPATH . 'wp-admin/includes/user.php';
+
+$mode = $args[0] ?? 'reset';
+
+$deleteClient = static function (): void {
+    $user = get_user_by('login', WL_E2E_USER);
+    if ($user) {
+        wp_delete_user($user->ID);
+    }
+};
+
+$clearPlugin = static function (): void {
+    delete_option('whitelabel');
+    $dir = rtrim(wp_upload_dir(null, false)['basedir'], '/') . '/whitelabel';
+    foreach (glob($dir . '/*') ?: [] as $file) {
+        unlink($file);
+    }
+    if (is_dir($dir)) {
+        rmdir($dir);
+    }
+};
+
+$config = static function (): array {
+    $c = json_decode((string) get_theme_mod('config', '{}'), true);
+
+    return is_array($c) ? $c : [];
+};
+
+switch ($mode) {
+    case 'reset':
+        if (get_option(WL_E2E_BACKUP) === false) {
+            add_option(WL_E2E_BACKUP, ['config' => get_theme_mod('config', null)], '', false);
+        }
+        $clearPlugin();
+        $deleteClient();
+        echo json_encode(['ok' => true]);
+        break;
+
+    case 'client':
+        $deleteClient();
+        $password = wp_generate_password(24, false);
+        $id = wp_insert_user(['user_login' => WL_E2E_USER, 'user_pass' => $password, 'role' => 'editor', 'user_email' => 'whitelabel-e2e@example.invalid']);
+        if (is_wp_error($id)) {
+            echo json_encode(['error' => $id->get_error_message()]);
+            break;
+        }
+        (new WP_User($id))->add_cap('edit_theme_options');
+        echo json_encode(['user' => WL_E2E_USER, 'password' => $password]);
+        break;
+
+    case 'sentinel':
+        $c = $config();
+        $c['yootheme_apikey'] = 'E2E-SENTINEL';
+        $c['webp'] = false;
+        set_theme_mod('config', json_encode($c, JSON_UNESCAPED_SLASHES));
+        echo json_encode(['ok' => true]);
+        break;
+
+    case 'state':
+        $c = $config();
+        echo json_encode(['apikey' => $c['yootheme_apikey'] ?? null, 'webp' => $c['webp'] ?? null, 'cmonitor' => $c['cmonitor_api'] ?? null]);
+        break;
+
+    case 'cleanup':
+        $backup = get_option(WL_E2E_BACKUP);
+        if (is_array($backup)) {
+            if ($backup['config'] === null) {
+                remove_theme_mod('config');
+            } else {
+                set_theme_mod('config', $backup['config']);
+            }
+            delete_option(WL_E2E_BACKUP);
+        }
+        $clearPlugin();
+        $deleteClient();
+        echo json_encode(['ok' => true]);
+        break;
+}

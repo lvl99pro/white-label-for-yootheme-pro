@@ -1,0 +1,14 @@
+parameters:
+    level: 8
+    paths:
+        - modules/whitelabel/src
+        - modules/whitelabel/bootstrap.php
+        - modules/whitelabel-wordpress/src
+        - modules/whitelabel-wordpress/bootstrap.php
+        - build/wordpress/white-label.php
+    stubFiles:
+        - stubs/yootheme.stub
+        - stubs/wordpress.stub
+    scanFiles:
+        - stubs/yootheme.stub
+        - stubs/wordpress.stub
