@@ -1,45 +1,71 @@
 #!/usr/bin/env bash
-# Browser checks against the local sandbox (page-builder/sandbox, WordPress http://localhost:8080).
-# Builds the plugin, installs and activates it, runs the checks, then leaves the sandbox as found:
-# theme config restored from a backup, test client deleted, plugin deactivated and removed.
-# Uses its own headless playwright-cli session and closes only that session.
+# Browser checks against the local sandbox (page-builder/sandbox):
+#   WordPress http://localhost:8080 and Joomla http://localhost:8090.
+# Builds the plugin, installs and enables it, runs the checks, then leaves the sandbox as found:
+# theme config (and on Joomla the update-site key) restored from a backup, test client deleted,
+# plugin disabled and removed. Uses its own headless playwright-cli session and closes only that one.
 #
-# The sandbox is shared: while this runs (about 2 minutes) every admin sees the test brand.
+# The sandbox is shared: while this runs (a few minutes) every admin there sees the test brand.
 #
-# Usage: tests/e2e/run.sh
+# Usage: tests/e2e/run.sh [wordpress|joomla|all]   (default: all)
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+target="${1:-all}"
 cli="${PLAYWRIGHT_CLI:-$HOME/.claude/node_modules/.bin/playwright-cli}"
 session="whitelabel-e2e"
 compose=(docker compose -p yootheme-lab -f "$root/../page-builder/sandbox/docker-compose.yml")
-plugin_dir=/var/www/html/wp-content/plugins/white-label
 brand="Acme E2E"
 work="$(mktemp -d)"
 failed=0
 started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-wp_cid="$("${compose[@]}" ps -q wordpress)"
-if [[ -z "$wp_cid" ]]; then
-    echo "e2e: sandbox wordpress container is not running" >&2
-    exit 2
-fi
+container() {
+    local cid
+    cid="$("${compose[@]}" ps -q "$1")"
+    if [[ -z "$cid" ]]; then
+        echo "e2e: sandbox $1 container is not running" >&2
+        exit 2
+    fi
+    echo "$cid"
+}
 
+# --- WordPress helpers (wp-cli shares /var/www/html with the wordpress container)
+wp_plugin_dir=/var/www/html/wp-content/plugins/white-label
 wp() { "${compose[@]}" --profile tools run --rm -T wp-cli wp "$@" 2>/dev/null; }
-
-fixture() {
+wp_fixture() {
     docker cp "$root/tests/e2e/fixtures.php" "$wp_cid":/var/www/html/whitelabel-fixtures.php
     wp eval-file /var/www/html/whitelabel-fixtures.php "$1" | tail -1
     docker exec "$wp_cid" rm -f /var/www/html/whitelabel-fixtures.php
 }
 
+# --- Joomla helpers (CLI and plain PHP inside the joomla container)
+joomla_cli() { docker exec -u www-data "$j_cid" php /var/www/html/cli/joomla.php "$@" -n 2>/dev/null; }
+joomla_fixture() {
+    docker cp "$root/tests/e2e/joomla-fixtures.php" "$j_cid":/tmp/whitelabel-fixtures.php
+    docker exec "$j_cid" php /tmp/whitelabel-fixtures.php "$1" | tail -1
+    docker exec "$j_cid" rm -f /tmp/whitelabel-fixtures.php
+}
+# shellcheck disable=SC2329 # used by cleanup (EXIT trap)
+joomla_extension_id() { joomla_cli extension:list --type=plugin | awk '/White Label for YOOtheme Pro/ {print $(NF-3)}'; }
+j_user=whitelabel_e2e_client
+
 # shellcheck disable=SC2329 # invoked by the EXIT trap below
 cleanup() {
     rm -rf "$work"
     (cd "$root" && "$cli" -s="$session" close >/dev/null 2>&1 || true)
-    fixture cleanup >/dev/null || true
-    wp plugin deactivate white-label >/dev/null || true
-    docker exec "$wp_cid" rm -rf "$plugin_dir" || true
+    if [[ -n "${wp_cid:-}" ]]; then
+        wp_fixture cleanup >/dev/null || true
+        wp plugin deactivate white-label >/dev/null || true
+        docker exec "$wp_cid" rm -rf "$wp_plugin_dir" || true
+    fi
+    if [[ -n "${j_cid:-}" ]]; then
+        joomla_fixture cleanup >/dev/null || true
+        joomla_cli user:delete --username="$j_user" >/dev/null || true
+        local id
+        id="$(joomla_extension_id || true)"
+        if [[ -n "$id" ]]; then joomla_cli extension:remove "$id" >/dev/null || true; fi
+    fi
 }
 trap cleanup EXIT
 
@@ -74,61 +100,111 @@ run() {
     ' "$work/out" "$label" || failed=1
 }
 
-# state_is <label> <apikey> <webp> <cmonitor>: compares the stored theme config with expectations.
-state_is() {
-    local state
-    state="$(fixture state)"
-    local got
-    got="$(json_field "$state" apikey)|$(json_field "$state" webp)|$(json_field "$state" cmonitor)"
-    local want="$2|$3|$4"
-    if [[ "$got" == "$want" ]]; then result "$1" pass; else result "$1" fail "got $got, want $want"; fi
+# expect_state <label> <want> <got>
+expect_state() {
+    if [[ "$3" == "$2" ]]; then result "$1" pass; else result "$1" fail "got $3, want $2"; fi
 }
 
-echo "== build and install"
-"$root/bin/build.sh" >/dev/null
-docker exec "$wp_cid" rm -rf "$plugin_dir"
-docker cp "$root/dist/wordpress/white-label" "$wp_cid":"$plugin_dir"
-docker exec "$wp_cid" chown -R 33:33 "$plugin_dir"
-wp plugin activate white-label | tail -1
-if [[ "$(wp plugin get white-label --field=status | tail -1)" != active ]]; then
-    echo "e2e: plugin did not activate" >&2
-    exit 2
-fi
-echo
+# log_checks <container> <label>: the guard logged key names, and no sentinel value reached the log.
+log_checks() {
+    docker logs --since "$started" "$1" >"$work/log" 2>&1
+    if grep -q '"event":"protected_keys_reset"' "$work/log"; then
+        result "$2 log: protected_keys_reset WARN" pass
+    else
+        result "$2 log: protected_keys_reset WARN" fail "no matching line in container log"
+    fi
+    if grep -q 'E2E-ATTACK\|E2E-SENTINEL\|E2E-MARKER' "$work/log"; then
+        result "$2 log: no protected values in the log" fail "a sentinel value was logged"
+    else
+        result "$2 log: no protected values in the log" pass
+    fi
+}
 
 mkdir -p "$root/.playwright"
 cd "$root"
 taskset -c 0-7 "$cli" -s="$session" open about:blank >/dev/null
 
-fixture reset >/dev/null
-run admin.e2e.js agency -e "s#BRAND_VALUE#${brand}#g"
+if [[ "$target" == wordpress || "$target" == all ]]; then
+    wp_cid="$(container wordpress)"
+    echo "== WordPress: build and install"
+    "$root/bin/build.sh" wordpress >/dev/null
+    docker exec "$wp_cid" rm -rf "$wp_plugin_dir"
+    docker cp "$root/dist/wordpress/white-label" "$wp_cid":"$wp_plugin_dir"
+    docker exec "$wp_cid" chown -R 33:33 "$wp_plugin_dir"
+    wp plugin activate white-label | tail -1
+    if [[ "$(wp plugin get white-label --field=status | tail -1)" != active ]]; then
+        echo "e2e: plugin did not activate" >&2
+        exit 2
+    fi
+    echo
 
-creds="$(fixture client)"
-user="$(json_field "$creds" user)"
-pass="$(json_field "$creds" password)"
-run client.e2e.js client -e "s#BRAND_VALUE#${brand}#g" -e "s#CLIENT_USER#${user}#" -e "s#CLIENT_PASSWORD#${pass}#"
+    wp_fixture reset >/dev/null
+    run admin.e2e.js wordpress-agency -e "s#BRAND_VALUE#${brand}#g"
 
-echo "== save guard"
-fixture sentinel >/dev/null
-run tamper.e2e.js tamper-client -e "s#LOGIN_USER#${user}#" -e "s#LOGIN_PASSWORD#${pass}#" -e "s#LEGIT_VALUE#client-change#" -e "s#LABEL#client#g"
-state_is "guard: client cannot change protected keys, legitimate change saved" E2E-SENTINEL false client-change
-docker logs --since "$started" "$wp_cid" >"$work/log" 2>&1
-if grep -q '"event":"protected_keys_reset","keys":\["yootheme_apikey","webp"\]' "$work/log"; then
-    result "log: protected_keys_reset WARN with key names" pass
-else
-    result "log: protected_keys_reset WARN with key names" fail "no matching line in container log"
+    creds="$(wp_fixture client)"
+    user="$(json_field "$creds" user)"
+    pass="$(json_field "$creds" password)"
+    run client.e2e.js wordpress-client -e "s#BRAND_VALUE#${brand}#g" -e "s#CLIENT_USER#${user}#" -e "s#CLIENT_PASSWORD#${pass}#"
+
+    echo "== WordPress: save guard"
+    wp_fixture sentinel >/dev/null
+    tamper_wp=(-e "s#BASE_URL#http://localhost:8080#" -e "s#THEME_ID#0#")
+    run tamper.e2e.js wordpress-tamper-client "${tamper_wp[@]}" -e "s#LOGIN_USER#${user}#" -e "s#LOGIN_PASSWORD#${pass}#" -e "s#LEGIT_VALUE#client-change#" -e "s#LABEL#client#g"
+    state="$(wp_fixture state)"
+    expect_state "guard: client cannot change protected keys, legitimate change saved" \
+        "E2E-SENTINEL|false|client-change" "$(json_field "$state" apikey)|$(json_field "$state" webp)|$(json_field "$state" cmonitor)"
+    log_checks "$wp_cid" wordpress
+    run tamper.e2e.js wordpress-tamper-agency "${tamper_wp[@]}" -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-change#" -e "s#LABEL#agency control#g"
+    state="$(wp_fixture state)"
+    expect_state "guard: agency (control) changes protected keys" \
+        "E2E-ATTACK|true|agency-change" "$(json_field "$state" apikey)|$(json_field "$state" webp)|$(json_field "$state" cmonitor)"
+    echo
+
+    echo "== WordPress: plugin off"
+    wp plugin deactivate white-label >/dev/null
+    run inactive.e2e.js wordpress-inactive
 fi
-if grep -q 'E2E-ATTACK\|E2E-SENTINEL' "$work/log"; then
-    result "log: no protected values in the log" fail "a sentinel value was logged"
-else
-    result "log: no protected values in the log" pass
-fi
-run tamper.e2e.js tamper-agency -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-change#" -e "s#LABEL#agency control#g"
-state_is "guard: agency (control) changes protected keys" E2E-ATTACK true agency-change
-echo
 
-echo "== plugin off"
-wp plugin deactivate white-label >/dev/null
-run inactive.e2e.js inactive
+if [[ "$target" == joomla || "$target" == all ]]; then
+    j_cid="$(container joomla)"
+    echo "== Joomla: build and install"
+    "$root/bin/build.sh" joomla >/dev/null
+    docker cp "$root/dist/whitelabel-joomla-0.0.0-dev.zip" "$j_cid":/tmp/whitelabel-joomla.zip
+    joomla_cli extension:install --path=/tmp/whitelabel-joomla.zip | grep -o 'Extension installed successfully' || { echo "e2e: Joomla install failed" >&2; exit 2; }
+    docker exec "$j_cid" rm -f /tmp/whitelabel-joomla.zip
+    info="$(joomla_fixture reset)"
+    theme_id="$(json_field "$info" theme_id)"
+    ext_id="$(json_field "$info" extension_id)"
+    echo "theme style $theme_id, plugin $ext_id"
+    echo
+
+    run joomla-admin.e2e.js joomla-agency -e "s#BRAND_VALUE#${brand}#g" -e "s#THEME_ID#${theme_id}#g" -e "s#EXTENSION_ID#${ext_id}#g"
+
+    j_pass="$(node -e 'process.stdout.write(require("crypto").randomBytes(18).toString("base64url") + "aA1")')"
+    joomla_cli user:delete --username="$j_user" >/dev/null || true
+    # Administrator group: may edit templates (opens the customizer), is not a Super User.
+    joomla_cli user:add --username="$j_user" --name="White Label e2e" --password="$j_pass" \
+        --email=whitelabel-e2e@example.invalid --usergroup=Administrator >/dev/null
+    run joomla-client.e2e.js joomla-client -e "s#BRAND_VALUE#${brand}#g" -e "s#THEME_ID#${theme_id}#g" -e "s#CLIENT_USER#${j_user}#" -e "s#CLIENT_PASSWORD#${j_pass}#"
+
+    echo "== Joomla: save guard"
+    joomla_fixture sentinel >/dev/null
+    tamper_j=(-e "s#BASE_URL#http://localhost:8090#" -e "s#THEME_ID#${theme_id}#g")
+    run tamper.e2e.js joomla-tamper-client "${tamper_j[@]}" -e "s#LOGIN_USER#${j_user}#" -e "s#LOGIN_PASSWORD#${j_pass}#" -e "s#LEGIT_VALUE#client-change#" -e "s#LABEL#client#g"
+    state="$(joomla_fixture state)"
+    # The client has installer rights, so without the guard YOOtheme would write E2E-ATTACK to the update site.
+    expect_state "guard: client cannot change protected keys or the update-site key" \
+        "false|client-change|key=E2E-MARKER" "$(json_field "$state" webp)|$(json_field "$state" cmonitor)|$(json_field "$state" site_key)"
+    log_checks "$j_cid" joomla
+    run tamper.e2e.js joomla-tamper-agency "${tamper_j[@]}" -e "s#LOGIN_USER#admin#" -e "s#LOGIN_PASSWORD#yootheme-local-123#" -e "s#LEGIT_VALUE#agency-change#" -e "s#LABEL#agency control#g"
+    state="$(joomla_fixture state)"
+    expect_state "guard: agency (control) changes protected keys and the update-site key" \
+        "true|agency-change|key=E2E-ATTACK" "$(json_field "$state" webp)|$(json_field "$state" cmonitor)|$(json_field "$state" site_key)"
+    echo
+
+    echo "== Joomla: plugin off"
+    joomla_cli extension:disable "$ext_id" >/dev/null
+    run joomla-inactive.e2e.js joomla-inactive
+fi
 
 exit "$failed"

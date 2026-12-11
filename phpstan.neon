@@ -6,9 +6,14 @@ parameters:
         - modules/whitelabel-wordpress/src
         - modules/whitelabel-wordpress/bootstrap.php
         - build/wordpress/white-label.php
+        - modules/whitelabel-joomla/src
+        - modules/whitelabel-joomla/bootstrap.php
+        - build/joomla/src
     stubFiles:
         - stubs/yootheme.stub
         - stubs/wordpress.stub
+        - stubs/joomla.stub
     scanFiles:
         - stubs/yootheme.stub
         - stubs/wordpress.stub
+        - stubs/joomla.stub

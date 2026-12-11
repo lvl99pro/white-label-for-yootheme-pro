@@ -74,7 +74,8 @@ final class Settings
         $capability = self::text($input[self::AGENCY_CAPABILITY] ?? '');
         if ($capability === '') {
             $capability = self::DEFAULT_AGENCY_CAPABILITY;
-        } elseif (preg_match('/^[a-z_]{1,64}$/', $capability) !== 1) {
+        } elseif (preg_match('/^[a-z_][a-z_.]{0,63}$/', $capability) !== 1) {
+            // WordPress capability (manage_options) or Joomla ACL action (core.admin).
             $errors[] = self::AGENCY_CAPABILITY;
             $capability = self::DEFAULT_AGENCY_CAPABILITY;
         }

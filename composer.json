@@ -14,7 +14,8 @@
     "autoload": {
         "psr-4": {
             "WhiteLabel\\": "modules/whitelabel/src/",
-            "WhiteLabel\\Wordpress\\": "modules/whitelabel-wordpress/src/"
+            "WhiteLabel\\Wordpress\\": "modules/whitelabel-wordpress/src/",
+            "WhiteLabel\\Joomla\\": "modules/whitelabel-joomla/src/"
         }
     },
     "autoload-dev": {

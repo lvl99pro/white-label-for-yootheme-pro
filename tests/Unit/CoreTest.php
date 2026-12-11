@@ -114,6 +114,14 @@ it('escapes the brand in the logo script', function () {
         ->and($js)->toContain('const b="Acme\\u003C\\/script\\u003E\\u003Cb\\u003E\\u0027\\u0022\\u0026"');
 });
 
+it('ships the escaped logo CSS inside the script', function () {
+    $js = LogoAssets::script('Acme</style>');
+
+    expect($js)->not->toContain('</style')
+        ->and($js)->toContain('s.textContent=".yo-sidebar-logo{font-size:0!important}')
+        ->and($js)->toContain('document.head.appendChild(s)');
+});
+
 it('keeps non-ASCII brands readable in the script and escaped in CSS', function () {
     expect(LogoAssets::script('Ação'))->toContain('const b="Ação"')
         ->and(LogoAssets::css('Ação'))->toContain('content:"A\\e7 \\e3 o"');

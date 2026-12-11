@@ -47,6 +47,7 @@ it('rejects invalid values field by field', function (array $input, string $fiel
     'relative url' => [['help_url' => '/help'], 'help_url'],
     'capability with spaces' => [['agency_capability' => 'manage options'], 'agency_capability'],
     'capability uppercase' => [['agency_capability' => 'Manage_Options'], 'agency_capability'],
+    'capability starting with a dot' => [['agency_capability' => '.admin'], 'agency_capability'],
 ]);
 
 it('falls back to defaults for invalid values', function () {
@@ -65,4 +66,8 @@ it('round-trips through toArray', function () {
     $values = ['brand' => 'Acme', 'help_url' => 'https://a.example/', 'hide_technical' => false, 'hide_help' => true, 'agency_capability' => 'edit_users'];
 
     expect(Settings::from($values)->toArray())->toBe($values);
+});
+
+it('accepts a Joomla ACL action as agency capability', function () {
+    expect(Settings::from(['agency_capability' => 'core.admin'])->agencyCapability)->toBe('core.admin');
 });

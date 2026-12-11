@@ -32,7 +32,6 @@ final class CustomizerListener
 
         if ($settings->hasBrand()) {
             $this->config->set('customizer.name', $settings->brand);
-            $this->metadata->set('style:whitelabel-logo', LogoAssets::css($settings->brand));
             $this->metadata->set('script:whitelabel-logo', LogoAssets::script($settings->brand));
 
             try {

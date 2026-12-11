@@ -38,3 +38,10 @@ class Metadata
      */
     public function set(string $name, string|array $value, array $attributes = []): View\MetadataObject {}
 }
+
+/**
+ * @template T of object
+ * @param class-string<T> $id
+ * @return T
+ */
+function app(string $id) {}

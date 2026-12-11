@@ -29,18 +29,8 @@ final class Strings
     public static function file(string $brand, string $dir): string
     {
         $json = (string) json_encode(self::resource($brand), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $path = $dir . '/strings-' . substr(hash('sha256', $json), 0, 16) . '.json';
-
-        if (!is_file($path)) {
-            if (!is_dir($dir) && !mkdir($dir, 0o755, true) && !is_dir($dir)) {
-                throw new \RuntimeException("whitelabel: cannot create {$dir}");
-            }
-            $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            if (file_put_contents($tmp, $json) === false || !rename($tmp, $path)) {
-                @unlink($tmp);
-                throw new \RuntimeException("whitelabel: cannot write {$path}");
-            }
-        }
+        $path = $dir . '/strings-' . AtomicFile::hash($json) . '.json';
+        AtomicFile::writeOnce($path, $json);
 
         return $path;
     }
