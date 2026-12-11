@@ -32,8 +32,9 @@ Without YOOtheme Pro active, the plugin does nothing (WordPress shows an admin n
 | For | Change |
 |---|---|
 | Everyone | Customizer name, logo (with accessible name) and the "YOOtheme Help" string show the brand, in every locale YOOtheme ships (e.g. German: "Acme Hilfe"). Optional help URL. |
-| Everyone, WordPress | Admin menu item and admin bar button. |
-| Everyone, Joomla | Admin menu item (`mod_yootheme_link`) and the plugin name "System - YOOtheme Framework" in the Plugins and Extensions lists. |
+| Everyone | Optional **logo** image in place of the customizer sidebar logo (up to 40 px high; the brand stays its accessible name). |
+| Everyone, WordPress | Admin menu item and admin bar button; optional **admin icon** for both. |
+| Everyone, Joomla | Admin menu item (`mod_yootheme_link`) and the plugin name "System - YOOtheme Framework" in the Plugins and Extensions lists; optional **admin icon** for the menu item and the quick icon. |
 | Clients only | API Key, Advanced (with Image Quality), System Check and About are removed from the customizer, and so are YOOtheme's help videos and links. |
 | Clients only | **Save guard:** when a client saves, the keys owned by those panels are reset to their stored values. A tampered save request cannot change the API key or image settings, nor fields that other extensions add to those panels (e.g. YOOedge Images' `edge_images`). |
 
@@ -67,6 +68,14 @@ agency's own logged-in session. Give customizer access only to clients you trust
 - WordPress: Settings → White Label (agency only).
 - Joomla: System → Plugins → "System - White Label for YOOtheme Pro" (Super Users).
 
+**Logo and admin icon** come from the site's own media, never from a URL, so the admin makes no
+third-party request:
+- WordPress: chosen in the media library (the setting stores the attachment ID). PNG, JPEG, GIF or
+  WebP; WordPress does not accept SVG uploads by default.
+- Joomla: the plugin's image fields (a file under `images/`). SVG works too.
+- The icon is used as a **mask**: only its shape counts, painted in the admin's text colour, so hover,
+  active and dark colour schemes keep working. Use a square image with a transparent background.
+
 Every field can be locked with constants: in `wp-config.php` on WordPress, and in `defines.php` /
 `administrator/defines.php` on Joomla:
 
@@ -76,6 +85,8 @@ define('WHITELABEL_HELP_URL', 'https://help.acme.example/');
 define('WHITELABEL_HIDE_TECHNICAL', true);
 define('WHITELABEL_HIDE_HELP', true);
 define('WHITELABEL_AGENCY_CAP', 'manage_options'); // server-only; Joomla: an ACL action, e.g. 'core.admin'
+define('WHITELABEL_LOGO', '42');                    // WordPress: attachment ID; Joomla: 'images/acme/logo.svg'
+define('WHITELABEL_ICON', '43');                    // same format as WHITELABEL_LOGO
 define('WHITELABEL_HIDE_SETTINGS', true);           // WordPress: hide the settings page entirely
 ```
 
@@ -126,7 +137,9 @@ Unpack both packages and run `bin/audit` on each. It reports, as one JSON line p
 - theme config keys in the hidden panels that differ from `ProtectedKeys::CONFIG_KEYS`;
 - translator keys containing "YOOtheme" that are neither replaced (`Strings::TEMPLATES`) nor
   reviewed (`Strings::LEFT_ALONE`);
-- `customizer.init` and `config.save` listener priorities that would break the -15 / +10 assumptions.
+- `customizer.init` and `config.save` listener priorities that would break the -15 / +10 assumptions;
+- the markup the logo and icon CSS targets (`yo-sidebar-logo`, the WordPress menu item and admin bar
+  node, Joomla's `yo-quicklink-*` classes).
 
 It includes the release's `customizer.php`, so run it only on packages downloaded from YOOtheme.
 

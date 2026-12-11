@@ -34,3 +34,18 @@ function esc_html__(string $text, string $domain = 'default'): string {}
 function esc_html(string $text): string {}
 function esc_attr(string $text): string {}
 function esc_url(string $url): string {}
+function esc_attr__(string $text, string $domain = 'default'): string {}
+/** @param array<string, mixed> $args */
+function wp_enqueue_media(array $args = []): void {}
+/**
+ * @param string[] $deps
+ * @param array<string, mixed>|bool $args
+ */
+function wp_register_script(string $handle, string|false $src, array $deps = [], string|bool|null $ver = false, array|bool $args = []): bool {}
+function wp_enqueue_script(string $handle): void {}
+function wp_add_inline_script(string $handle, string $data, string $position = 'after'): bool {}
+function wp_add_inline_style(string $handle, string $data): bool {}
+function wp_attachment_is_image(int $post = 0): bool {}
+function wp_get_attachment_url(int $attachment_id = 0): string|false {}
+/** @param string|int[] $size */
+function wp_get_attachment_image_url(int $attachment_id, string|array $size = 'thumbnail', bool $icon = false): string|false {}

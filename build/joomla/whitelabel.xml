@@ -28,6 +28,8 @@
                     <option value="0">JNO</option>
                     <option value="1">JYES</option>
                 </field>
+                <field name="logo" type="media" types="images" preview="tooltip" label="Logo" description="Shown at the top of the customizer sidebar, up to 40 pixels high. Empty shows the brand name." />
+                <field name="icon" type="media" types="images" preview="tooltip" label="Admin icon" description="Replaces the YOOtheme icon in the administrator menu and quick icon. Only its shape is used, painted in the admin colours: use a square image with a transparent background." />
             </fieldset>
         </fields>
     </config>

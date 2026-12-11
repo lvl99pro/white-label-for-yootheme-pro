@@ -6,10 +6,12 @@ namespace Joomla\Plugin\System\WhiteLabel\Extension;
 
 defined('_JEXEC') or exit;
 
+use Joomla\CMS\Document\HtmlDocument;
 use Joomla\CMS\Event\Model\BeforeSaveEvent;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\Event\Priority;
 use Joomla\Event\SubscriberInterface;
+use WhiteLabel\IconAssets;
 use WhiteLabel\Joomla\BrandLanguage;
 use WhiteLabel\Joomla\JoomlaPlatform;
 use WhiteLabel\Log;
@@ -25,6 +27,7 @@ final class WhiteLabel extends CMSPlugin implements SubscriberInterface
             // YOOtheme boots at onAfterInitialise with Priority::HIGH; run right after it.
             'onAfterInitialise' => ['onAfterInitialise', Priority::NORMAL],
             'onExtensionBeforeSave' => 'onExtensionBeforeSave',
+            'onBeforeCompileHead' => 'onBeforeCompileHead',
         ];
     }
 
@@ -53,6 +56,26 @@ final class WhiteLabel extends CMSPlugin implements SubscriberInterface
         }
 
         Application::getInstance()->load(dirname(__DIR__, 2) . '/modules/*/bootstrap.php');
+    }
+
+    /**
+     * The agency icon on YOOtheme's administrator menu item and quick icon (`mod_yootheme_link`), which
+     * render whether or not YOOtheme is booted in the request.
+     */
+    public function onBeforeCompileHead(): void
+    {
+        $app = $this->getApplication();
+        $document = $app->getDocument();
+        if (!$app->isClient('administrator') || !$document instanceof HtmlDocument) {
+            return;
+        }
+
+        $platform = new JoomlaPlatform();
+        $icon = $platform->settings()->icon;
+        $url = $icon !== '' ? $platform->imageUrl($icon) : '';
+        if ($url !== '') {
+            $document->getWebAssetManager()->addInlineStyle(IconAssets::joomla($url));
+        }
     }
 
     /**

@@ -146,4 +146,47 @@ $report('config_save_priorities', $save !== [] && $early === [] ? 'ok' : 'drift'
     'at_or_above_ours' => $early,
 ]);
 
+// 4. Markup the logo (V2-A) and icon (V2-B) CSS targets. Text checks: each needle must still appear.
+/**
+ * @param array<string, list<string>> $needles file pattern => strings it must contain
+ * @return list<string>
+ */
+function missingNeedles(string $root, array $needles): array
+{
+    $missing = [];
+    foreach ($needles as $pattern => $strings) {
+        $found = files($root, $pattern);
+        $src = $found === [] ? '' : (string) file_get_contents($found[0]);
+        foreach ($strings as $needle) {
+            if ($found === [] || !str_contains($src, $needle)) {
+                $missing[] = trim($pattern, '#$') . ': ' . $needle;
+            }
+        }
+    }
+
+    return $missing;
+}
+
+$wordpress = files($root, '#/theme-wordpress/src/Listener/AddAdminMenuButton\.php$#') !== [];
+$joomla = files($root, '#/mod_yootheme_link/tmpl/default\.php$#') !== [];
+$needles = ['#/assets/admin/js/customizer\.js$#' => ['yo-sidebar-logo']];
+if ($wordpress) {
+    $needles += [
+        // IconAssets::WP_MENU_ID is WordPress's hook name for this menu slug: the customizer route.
+        '#/theme-wordpress/src/Listener/AddAdminMenuButton\.php$#' => ["Url::route('customizer')", 'div.wp-menu-image:before'],
+        '#/platform-wordpress/src/Router\.php$#' => ["ROUTE_NAME = 'yootheme'", "admin_url('admin-ajax.php')", "['action' => static::ROUTE_NAME, static::ROUTE_NAME => \$pattern"],
+        '#/theme-wordpress/src/Listener/AddAdminBarButton\.php$#' => ["'id' => 'yootheme'", 'class="ab-icon"', '#wp-admin-bar-yootheme .ab-icon:before'],
+    ];
+}
+if ($joomla) {
+    $needles += [
+        '#/mod_yootheme_link/assets/icon\.css$#' => ['.yo-quicklink-menu', 'mask:'],
+        '#/mod_yootheme_link/tmpl/default\.php$#' => ["'image' => 'yo-quicklink-cpanel'"],
+        '#/mod_yootheme_link/presets/yootheme\.xml$#' => ['yo-quicklink-menu'],
+    ];
+}
+$missing = missingNeedles($root, $needles);
+$platform = $wordpress ? 'wordpress' : ($joomla ? 'joomla' : 'unknown');
+$report('selectors', $missing === [] && $platform !== 'unknown' ? 'ok' : 'drift', ['platform' => $platform, 'missing' => $missing]);
+
 exit($drift === [] ? 0 : 1);

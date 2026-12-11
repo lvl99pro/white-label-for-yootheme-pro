@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use WhiteLabel\Css;
 use WhiteLabel\CustomizerPruner;
+use WhiteLabel\IconAssets;
 use WhiteLabel\LogoAssets;
 use WhiteLabel\ProtectedKeys;
 use WhiteLabel\SaveGuard;
@@ -126,4 +128,45 @@ it('ships the escaped logo CSS inside the script', function () {
 it('keeps non-ASCII brands readable in the script and escaped in CSS', function () {
     expect(LogoAssets::script('Ação'))->toContain('const b="Ação"')
         ->and(LogoAssets::css('Ação'))->toContain('content:"A\\e7 \\e3 o"');
+});
+
+it('draws the logo image instead of the brand text when a logo is set', function () {
+    $css = LogoAssets::css('Acme', 'https://site.example/wp-content/uploads/logo.png');
+
+    expect($css)->toContain('.yo-sidebar-logo{font-size:0!important}')
+        ->and($css)->toContain('content:"";display:block;height:40px;background:url("https\\3a \\2f \\2f site\\2e example\\2f ')
+        ->and($css)->toContain('center/contain no-repeat')
+        ->and($css)->not->toContain('Acme');
+});
+
+it('keeps the logo URL inside its CSS string', function () {
+    $css = LogoAssets::css('', '/images/a");}body{display:none}</style>.png');
+
+    expect($css)->not->toContain('</style>')->not->toContain('}body')->toEndWith('png") center/contain no-repeat}')
+        ->and(substr_count($css, '"'))->toBe(4);
+});
+
+it('names the logo only when a brand is set', function () {
+    expect(LogoAssets::script('', '/images/logo.png'))->toContain('const b="",')->toContain('if(!b)return;')
+        ->and(LogoAssets::script('Acme', '/images/logo.png'))->toContain('const b="Acme"');
+});
+
+it('escapes URLs as CSS strings', function () {
+    expect(Css::url('/images/My Logo(1).png'))->toBe('url("\\2f images\\2f My Logo\\28 1\\29 \\2e png")');
+});
+
+it('masks the WordPress menu and admin bar icons with the agency icon', function () {
+    $css = IconAssets::wordpress('https://site.example/icon.png');
+
+    expect($css)->toContain('#adminmenu #toplevel_page_admin-ajax-action-yootheme-yootheme-customizer div.wp-menu-image:before{content:"";background-color:currentColor;')
+        ->and($css)->toContain('#wpadminbar #wp-admin-bar-yootheme .ab-icon:before{')
+        ->and(substr_count($css, 'mask:url("https\\3a \\2f \\2f site\\2e example\\2f icon\\2e png") center/20px 20px no-repeat'))->toBe(4);
+});
+
+it('overrides the Joomla quick link masks with the agency icon', function () {
+    $css = IconAssets::joomla('/images/icon.svg');
+
+    expect($css)->toContain('.yo-quicklink-menu.yo-quicklink-menu{-webkit-mask-image:url(')
+        ->and($css)->toContain('.yo-quicklink-cpanel.yo-quicklink-cpanel{background-color:currentColor;-webkit-mask:url(')
+        ->and($css)->toContain('center/contain no-repeat');
 });

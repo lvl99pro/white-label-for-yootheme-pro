@@ -48,7 +48,33 @@ it('rejects invalid values field by field', function (array $input, string $fiel
     'capability with spaces' => [['agency_capability' => 'manage options'], 'agency_capability'],
     'capability uppercase' => [['agency_capability' => 'Manage_Options'], 'agency_capability'],
     'capability starting with a dot' => [['agency_capability' => '.admin'], 'agency_capability'],
+    'logo as a URL' => [['logo' => 'https://cdn.example/logo.png'], 'logo'],
+    'logo as a protocol-relative URL' => [['logo' => '//cdn.example/logo.png'], 'logo'],
+    'logo outside images/' => [['logo' => 'administrator/logo.png'], 'logo'],
+    'logo escaping images/' => [['logo' => 'images/../configuration.php'], 'logo'],
+    'logo in a hidden folder' => [['logo' => 'images/.git/logo.png'], 'logo'],
+    'logo not an image' => [['logo' => 'images/logo.php'], 'logo'],
+    'logo with a quote' => [['logo' => 'images/a").png'], 'logo'],
+    'icon id zero' => [['icon' => '0'], 'icon'],
+    'icon negative id' => [['icon' => '-3'], 'icon'],
 ]);
+
+it('accepts media references and drops the Joomla media suffix', function (mixed $input, string $clean) {
+    expect(Settings::from(['logo' => $input])->logo)->toBe($clean);
+})->with([
+    'empty' => ['', ''],
+    'WordPress attachment ID' => ['17', '17'],
+    'WordPress attachment ID as int' => [17, '17'],
+    'Joomla path' => ['images/acme/logo.png', 'images/acme/logo.png'],
+    'Joomla media field value' => ['images/acme/logo.webp#joomlaImage://local-images/acme/logo.webp?width=200&height=40', 'images/acme/logo.webp'],
+    'spaces and dots in names' => ['images/My Brand/logo.v2.SVG', 'images/My Brand/logo.v2.SVG'],
+]);
+
+it('locks the images with constants', function () {
+    $s = Settings::from(['logo' => '5', 'icon' => '6'], ['logo' => '9']);
+
+    expect($s->logo)->toBe('9')->and($s->icon)->toBe('6')->and($s->isLocked('logo'))->toBeTrue()->and($s->isLocked('icon'))->toBeFalse();
+});
 
 it('falls back to defaults for invalid values', function () {
     $s = Settings::from(['brand' => str_repeat('a', 61), 'help_url' => 'ftp://x', 'agency_capability' => 'bad cap']);
@@ -63,7 +89,7 @@ it('accepts a 60-character multibyte brand', function () {
 });
 
 it('round-trips through toArray', function () {
-    $values = ['brand' => 'Acme', 'help_url' => 'https://a.example/', 'hide_technical' => false, 'hide_help' => true, 'agency_capability' => 'edit_users'];
+    $values = ['brand' => 'Acme', 'help_url' => 'https://a.example/', 'hide_technical' => false, 'hide_help' => true, 'agency_capability' => 'edit_users', 'logo' => '42', 'icon' => 'images/acme/icon.svg'];
 
     expect(Settings::from($values)->toArray())->toBe($values);
 });

@@ -105,7 +105,8 @@ it('reads translations through trans() and keeps only translated keys', function
 it('audits a release without drift', function () {
     [$code, $checks] = runAudit(RELEASE_FIXTURE);
 
-    expect($code)->toBe(0)->and(array_column($checks, 'status'))->each->toBe('ok')->and($checks)->toHaveCount(6);
+    expect($code)->toBe(0)->and(array_column($checks, 'status'))->each->toBe('ok')->and($checks)->toHaveCount(7)
+        ->and(end($checks))->toMatchArray(['check' => 'selectors', 'platform' => 'joomla']);
 });
 
 it('reports drift in fields, strings and priorities', function () {
@@ -120,6 +121,7 @@ it('reports drift in fields, strings and priorities', function () {
         (string) file_get_contents($boot),
     ));
     file_put_contents($dir . '/packages/theme/languages/fr_FR.json', '{"Powered by YOOtheme":"x"}');
+    file_put_contents($dir . '/packages/theme/assets/admin/js/customizer.js', 'h("h1", {class: "uk-logo yo-logo"})');
 
     [$code, $checks] = runAudit($dir);
     $status = array_column($checks, 'status', 'check');
@@ -127,7 +129,7 @@ it('reports drift in fields, strings and priorities', function () {
     expect($code)->toBe(1)
         ->and($status)->toMatchArray([
             'config_keys' => 'drift', 'strings' => 'drift',
-            'customizer_init_priorities' => 'drift', 'config_save_priorities' => 'drift', 'menu_items' => 'ok',
+            'customizer_init_priorities' => 'drift', 'config_save_priorities' => 'drift', 'menu_items' => 'ok', 'selectors' => 'drift',
         ]);
 
     removeTree($dir);

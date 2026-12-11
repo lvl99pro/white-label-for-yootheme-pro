@@ -82,6 +82,35 @@ namespace Joomla\CMS\Application {
         public function isClient(string $identifier): bool {}
         public function getIdentity(): ?\Joomla\CMS\User\User {}
         public function getLanguage(): \Joomla\CMS\Language\Language {}
+        public function getDocument(): ?\Joomla\CMS\Document\Document {}
+    }
+}
+
+namespace Joomla\CMS\Document {
+    class Document {}
+
+    class HtmlDocument extends Document
+    {
+        public function getWebAssetManager(): \Joomla\CMS\WebAsset\WebAssetManager {}
+    }
+}
+
+namespace Joomla\CMS\WebAsset {
+    class WebAssetManager
+    {
+        /**
+         * @param array<string, mixed> $options
+         * @param array<string, mixed> $attributes
+         * @param string[] $dependencies
+         */
+        public function addInlineStyle(string $content, array $options = [], array $attributes = [], array $dependencies = []): self {}
+    }
+}
+
+namespace Joomla\CMS\Uri {
+    class Uri
+    {
+        public static function root(bool $pathonly = false, ?string $path = null): string {}
     }
 }
 
