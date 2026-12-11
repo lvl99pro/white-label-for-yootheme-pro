@@ -4,7 +4,7 @@
     <version>{{VERSION}}</version>
     <description>Shows your agency's brand instead of YOOtheme in the administrator and hides technical panels from clients. Not affiliated with YOOtheme GmbH.</description>
     <creationDate>{{DATE}}</creationDate>
-    <license>GPL-2.0-or-later</license>
+    <license>MIT</license>
     <namespace path="src">Joomla\Plugin\System\WhiteLabel</namespace>
     <scriptfile>script.php</scriptfile>
     <files>

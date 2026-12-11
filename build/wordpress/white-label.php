@@ -3,7 +3,7 @@
  * Plugin Name: White Label for YOOtheme Pro
  * Description: Shows your agency's brand instead of YOOtheme in the admin and hides technical panels from clients. Not affiliated with YOOtheme GmbH.
  * Version: {{VERSION}}
- * License: GPL-2.0-or-later
+ * License: MIT
  * Text Domain: whitelabel
  * Requires at least: 6.4
  * Requires PHP: 8.1

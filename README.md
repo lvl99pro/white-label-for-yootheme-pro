@@ -1,7 +1,7 @@
 # White Label for YOOtheme Pro
 
 Shows your agency's brand instead of "YOOtheme" in the WordPress and Joomla admin and in the YOOtheme
-customizer, and hides technical panels from clients. Open source (GPL-2.0-or-later).
+customizer, and hides technical panels from clients. Open source (MIT).
 
 YOOtheme and YOOtheme Pro are trademarks of YOOtheme GmbH. This project is not affiliated with them;
 it only uses YOOtheme Pro's public extension points and ships no YOOtheme code.
@@ -197,3 +197,9 @@ tests/Unit/                    Pest, pure PHP
 tests/Fixtures/release/        synthetic YOOtheme release layout for the audit tests
 tests/e2e/                     playwright-cli checks + wp-cli and Joomla fixtures
 ```
+
+## License
+
+MIT (GPL-compatible, so it can be combined with WordPress and Joomla); see `LICENSE`. Releases up
+to 0.3.1 were published under GPL-2.0-or-later and stay available under it. YOOtheme Pro is not
+included; see `NOTICE`.

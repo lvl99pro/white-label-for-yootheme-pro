@@ -2,7 +2,7 @@
     "name": "yootheme-whitelabel/whitelabel",
     "description": "White Label for YOOtheme Pro: show the agency's brand instead of YOOtheme in the admin, and hide technical panels from clients.",
     "type": "project",
-    "license": "GPL-2.0-or-later",
+    "license": "MIT",
     "require": {
         "php": ">=8.1"
     },
