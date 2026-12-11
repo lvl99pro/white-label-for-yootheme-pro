@@ -39,6 +39,12 @@ wp_fixture() {
     docker exec "$wp_cid" rm -f /var/www/html/whitelabel-fixtures.php
 }
 
+# --- Throwaway WordPress (child-theme activation; never on the shared sandbox)
+tw=(docker compose -f "$root/tests/e2e/throwaway/docker-compose.yml")
+tw_up=0
+twp() { "${tw[@]}" --profile tools run --rm -T wp-cli wp "$@" 2>/dev/null; }
+slug="acme-e2e"
+
 # --- Joomla helpers (CLI and plain PHP inside the joomla container)
 joomla_cli() { docker exec -u www-data "$j_cid" php /var/www/html/cli/joomla.php "$@" -n 2>/dev/null; }
 joomla_fixture() {
@@ -52,6 +58,7 @@ j_user=whitelabel_e2e_client
 
 # shellcheck disable=SC2329 # invoked by the EXIT trap below
 cleanup() {
+    if [[ "$tw_up" -eq 1 ]]; then "${tw[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; fi
     rm -rf "$work"
     (cd "$root" && "$cli" -s="$session" close >/dev/null 2>&1 || true)
     if [[ -n "${wp_cid:-}" ]]; then
@@ -181,9 +188,9 @@ if [[ "$target" == wordpress || "$target" == all ]]; then
     run locale.e2e.js wordpress-locale -e "s#BRAND_VALUE#${brand}#g" -e "s#CLIENT_USER#${user}#" -e "s#CLIENT_PASSWORD#${pass}#"
 
     echo "== WordPress: logo and icon"
-    for f in logo icon; do docker cp "$root/tests/e2e/assets/whitelabel-e2e-$f.png" "$wp_cid":/var/www/html/; done
+    for f in logo icon screenshot; do docker cp "$root/tests/e2e/assets/whitelabel-e2e-$f.png" "$wp_cid":/var/www/html/; done
     media="$(wp_fixture media)"
-    docker exec "$wp_cid" rm -f /var/www/html/whitelabel-e2e-logo.png /var/www/html/whitelabel-e2e-icon.png
+    docker exec "$wp_cid" rm -f /var/www/html/whitelabel-e2e-logo.png /var/www/html/whitelabel-e2e-icon.png /var/www/html/whitelabel-e2e-screenshot.png
     logo_id="$(json_field "$media" logo)"
     icon_id="$(json_field "$media" icon)"
     if [[ ! "$logo_id" =~ ^[0-9]+$ || ! "$icon_id" =~ ^[0-9]+$ ]]; then
@@ -191,6 +198,55 @@ if [[ "$target" == wordpress || "$target" == all ]]; then
         exit 2
     fi
     run images.e2e.js wordpress-images -e "s#BRAND_VALUE#${brand}#g" -e "s#LOGO_ID#${logo_id}#g" -e "s#ICON_ID#${icon_id}#g"
+
+    echo "== WordPress: child theme (download on the shared sandbox)"
+    shot_id="$(json_field "$media" screenshot)"
+    child_zip="$work/$slug.zip"
+    run child-theme.e2e.js wordpress-child-theme -e "s#SCREENSHOT_ID#${shot_id}#g" -e "s#DOWNLOAD_PATH#${child_zip}#g" -e "s#SLUG_VALUE#${slug}#g"
+    if [[ -f "$child_zip" ]]; then
+        style="$(unzip -p "$child_zip" "$slug/style.css")"
+        expect_state "child zip: files inside the theme folder" \
+            "$slug/functions.php $slug/screenshot.png $slug/style.css" "$(unzip -Z1 "$child_zip" | sort | tr '\n' ' ' | sed 's/ $//')"
+        expect_state "child zip: style.css names the brand, the parent and the author" "yes" \
+            "$(grep -q "Theme Name: ${brand}$" <<<"$style" && grep -q '^ \* Template: yootheme$' <<<"$style" && grep -q '^ \* Author: Acme E2E GmbH$' <<<"$style" && echo yes || echo no)"
+        unzip -p "$child_zip" "$slug/screenshot.png" >"$work/shot.png"
+        expect_state "child zip: screenshot is the chosen image" "same" \
+            "$(cmp -s "$work/shot.png" "$root/tests/e2e/assets/whitelabel-e2e-screenshot.png" && echo same || echo different)"
+
+        echo "== WordPress: child theme (activation on a throwaway WordPress)"
+        tw_up=1
+        "${tw[@]}" up -d --wait db wordpress >/dev/null 2>&1
+        tw_cid="$("${tw[@]}" ps -q wordpress)"
+        for _ in $(seq 60); do
+            [[ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8085/wp-admin/install.php)" == 200 ]] && break
+            sleep 2
+        done
+        twp core install --url=http://localhost:8085 --title=Throwaway --admin_user=admin \
+            --admin_password=throwaway-local-123 --admin_email=admin@example.invalid --skip-email >/dev/null
+        twp theme install /pkg/yootheme_wp.zip --activate >/dev/null
+        twp eval 'set_theme_mod("config", wp_json_encode(["whitelabel_e2e_parent" => "E2E-PARENT"]));' >/dev/null
+        docker cp "$root/dist/wordpress/white-label" "$tw_cid":/var/www/html/wp-content/plugins/white-label
+        docker cp "$child_zip" "$tw_cid":/var/www/html/child.zip
+        docker exec "$tw_cid" chown -R 33:33 /var/www/html/wp-content/plugins/white-label /var/www/html/child.zip
+        twp plugin activate white-label >/dev/null
+        twp option update whitelabel "{\"brand\":\"${brand}\"}" --format=json >/dev/null
+        twp theme install /var/www/html/child.zip >/dev/null
+        docker exec "$tw_cid" rm -f /var/www/html/child.zip
+        twp theme activate "$slug" >/dev/null
+        # after_switch_theme fires on the next request: YOOtheme then copies the parent's theme mods.
+        front="$(curl -s -o "$work/front.html" -w '%{http_code}' http://localhost:8085/)"
+        tw_state="$(twp eval 'echo wp_json_encode(["stylesheet" => get_stylesheet(), "template" => get_template(), "name" => wp_get_theme()->get("Name"), "config" => json_decode((string) get_theme_mod("config", "{}"), true)["whitelabel_e2e_parent"] ?? null]);' | tail -1)"
+        expect_state "throwaway: child theme active on YOOtheme" "$slug|yootheme|$brand" \
+            "$(json_field "$tw_state" stylesheet)|$(json_field "$tw_state" template)|$(json_field "$tw_state" name)"
+        expect_state "throwaway: YOOtheme copied the theme settings to the child" "E2E-PARENT" "$(json_field "$tw_state" config)"
+        expect_state "throwaway: front page renders with YOOtheme's assets" "200|yes" \
+            "$front|$(grep -q 'wp-content/themes/yootheme/' "$work/front.html" && echo yes || echo no)"
+        run child-throwaway.e2e.js wordpress-child-throwaway -e "s#BRAND_VALUE#${brand}#g" -e "s#SLUG_VALUE#${slug}#g"
+        "${tw[@]}" down -v --remove-orphans >/dev/null 2>&1
+        tw_up=0
+    else
+        result "child zip: downloaded" fail "no zip at $child_zip"
+    fi
 
     echo "== WordPress: plugin off"
     # wp-cli runs in a throwaway container and can fail transiently; verify, retry once, else abort.

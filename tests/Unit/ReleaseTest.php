@@ -149,3 +149,34 @@ function collect_sorted(array $keys): array
 
     return $keys;
 }
+
+it('checks the WordPress markup and the child-theme config copy', function () {
+    $dir = tempDir();
+    exec('cp -r ' . escapeshellarg(RELEASE_FIXTURE . '/packages') . ' ' . escapeshellarg($dir));
+    removeTree($dir . '/packages/mod_yootheme_link');
+    $wp = [
+        'theme-wordpress/src/Listener/AddAdminMenuButton.php' => "Url::route('customizer') div.wp-menu-image:before",
+        'theme-wordpress/src/Listener/AddAdminBarButton.php' => "'id' => 'yootheme' class=\"ab-icon\" #wp-admin-bar-yootheme .ab-icon:before",
+        'platform-wordpress/src/Router.php' => "ROUTE_NAME = 'yootheme' admin_url('admin-ajax.php') ['action' => static::ROUTE_NAME, static::ROUTE_NAME => \$pattern",
+        'theme-wordpress/bootstrap.php' => "<?php return ['actions' => ['after_switch_theme' => [Listener\\CopyThemeConfig::class => 'handle']]];",
+        'theme-wordpress/src/Listener/CopyThemeConfig.php' => 'is_child_theme() theme_mods_{$theme->get_template()} theme_mods_{$theme->get_stylesheet()}',
+    ];
+    foreach ($wp as $file => $contents) {
+        if (!is_dir(dirname($dir . '/packages/' . $file))) {
+            mkdir(dirname($dir . '/packages/' . $file), 0o777, true);
+        }
+        file_put_contents($dir . '/packages/' . $file, $contents);
+    }
+
+    [$code, $checks] = runAudit($dir);
+    $byCheck = array_column($checks, null, 'check');
+    expect($code)->toBe(0)
+        ->and($byCheck['selectors'])->toMatchArray(['status' => 'ok', 'platform' => 'wordpress'])
+        ->and($byCheck['child_theme']['status'])->toBe('ok');
+
+    file_put_contents($dir . '/packages/theme-wordpress/src/Listener/CopyThemeConfig.php', 'is_child_theme()');
+    [$code, $checks] = runAudit($dir);
+    expect($code)->toBe(1)->and(array_column($checks, 'status', 'check')['child_theme'])->toBe('drift');
+
+    removeTree($dir);
+});

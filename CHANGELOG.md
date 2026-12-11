@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- **WordPress child theme:** Settings → White Label builds a child theme of YOOtheme named after the
+  brand, with an optional author, author URL and screenshot, as a zip to install in Appearance → Themes.
+  The Themes screen then shows the brand instead of YOOtheme; YOOtheme still updates as the parent
+  and copies the site's theme settings, menus and widgets to the child on first activation. The plugin
+  never installs or activates themes itself. New lock constants `WHITELABEL_THEME_AUTHOR`,
+  `WHITELABEL_THEME_URI` and `WHITELABEL_THEME_SCREENSHOT`.
+- `bin/audit` checks YOOtheme's child-theme config copy.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

@@ -34,6 +34,7 @@ Without YOOtheme Pro active, the plugin does nothing (WordPress shows an admin n
 | Everyone | Customizer name, logo (with accessible name) and the "YOOtheme Help" string show the brand, in every locale YOOtheme ships (e.g. German: "Acme Hilfe"). Optional help URL. |
 | Everyone | Optional **logo** image in place of the customizer sidebar logo (up to 40 px high; the brand stays its accessible name). |
 | Everyone, WordPress | Admin menu item and admin bar button; optional **admin icon** for both. |
+| Agency, WordPress | **Child theme** download: Appearance → Themes shows your brand, author and screenshot instead of YOOtheme. |
 | Everyone, Joomla | Admin menu item (`mod_yootheme_link`) and the plugin name "System - YOOtheme Framework" in the Plugins and Extensions lists; optional **admin icon** for the menu item and the quick icon. |
 | Clients only | API Key, Advanced (with Image Quality), System Check and About are removed from the customizer, and so are YOOtheme's help videos and links. |
 | Clients only | **Save guard:** when a client saves, the keys owned by those panels are reset to their stored values. A tampered save request cannot change the API key or image settings, nor fields that other extensions add to those panels (e.g. YOOedge Images' `edge_images`). |
@@ -76,6 +77,18 @@ third-party request:
 - The icon is used as a **mask**: only its shape counts, painted in the admin's text colour, so hover,
   active and dark colour schemes keep working. Use a square image with a transparent background.
 
+**Child theme (WordPress):** Appearance → Themes reads the theme's own files, so the plugin cannot
+rename YOOtheme there without breaking its updates. Instead, Settings → White Label builds a child
+theme of YOOtheme named after the brand, with an optional author, author URL and screenshot:
+1. Save the brand (and the child-theme fields), then click **Download child theme**.
+2. Install the zip in Appearance → Themes → Add New → Upload Theme, and activate it.
+3. On first activation YOOtheme copies the current theme settings, menus and widgets to the child, so
+   the site stays the same. YOOtheme keeps updating as the parent theme.
+
+The plugin never writes to `wp-content/themes` nor switches themes. The download is refused while a
+theme folder with the same name exists. WordPress still shows "This is a child theme of YOOtheme" in
+the theme details. Uninstalling the plugin leaves the child theme in place; it only needs YOOtheme.
+
 Every field can be locked with constants: in `wp-config.php` on WordPress, and in `defines.php` /
 `administrator/defines.php` on Joomla:
 
@@ -87,6 +100,9 @@ define('WHITELABEL_HIDE_HELP', true);
 define('WHITELABEL_AGENCY_CAP', 'manage_options'); // server-only; Joomla: an ACL action, e.g. 'core.admin'
 define('WHITELABEL_LOGO', '42');                    // WordPress: attachment ID; Joomla: 'images/acme/logo.svg'
 define('WHITELABEL_ICON', '43');                    // same format as WHITELABEL_LOGO
+define('WHITELABEL_THEME_AUTHOR', 'Acme Studio');   // WordPress child theme
+define('WHITELABEL_THEME_URI', 'https://acme.example/');
+define('WHITELABEL_THEME_SCREENSHOT', '44');        // attachment ID
 define('WHITELABEL_HIDE_SETTINGS', true);           // WordPress: hide the settings page entirely
 ```
 
@@ -118,12 +134,17 @@ tests/e2e/run.sh        # browser checks on the page-builder sandbox (WordPress 
 
 `tests/e2e/run.sh [wordpress|joomla|all]` does the following on each CMS:
 1. builds and installs the plugin;
-2. runs the checks (74 in total): agency, client, a tampered save as client and the same as agency
+2. runs the checks (100 in total): agency, client, a tampered save as client and the same as agency
    for control (including a field added by a stand-in third-party module, `tests/e2e/thirdparty/`),
    the API key kept out of the client's page, on Joomla the template style form and the plugin
-   options, a German locale (WordPress), plugin off, then uninstall;
-3. restores the theme config and, on Joomla, the YOOtheme update-site key, deletes the test user and
-   removes the plugin.
+   options, a German locale (WordPress), logo and admin icon, the WordPress child theme, plugin off,
+   then uninstall;
+3. restores the theme config and, on Joomla, the YOOtheme update-site key, deletes the test user,
+   the test images and removes the plugin.
+
+The child theme is downloaded on the sandbox but installed and activated only on a **throwaway
+WordPress** (`tests/e2e/throwaway/`, port 8085), started for the run and removed with its volumes:
+switching themes on the shared sandbox would disturb other sessions.
 
 The sandbox is shared: while it runs, admins there see the test brand. Do not run it while another
 suite saves the same customizer (e.g. Layout Sync's e2e): concurrent saves make the tamper checks
@@ -139,7 +160,8 @@ Unpack both packages and run `bin/audit` on each. It reports, as one JSON line p
   reviewed (`Strings::LEFT_ALONE`);
 - `customizer.init` and `config.save` listener priorities that would break the -15 / +10 assumptions;
 - the markup the logo and icon CSS targets (`yo-sidebar-logo`, the WordPress menu item and admin bar
-  node, Joomla's `yo-quicklink-*` classes).
+  node, Joomla's `yo-quicklink-*` classes);
+- on WordPress, YOOtheme's copy of the theme settings to a new child theme (`CopyThemeConfig`).
 
 It includes the release's `customizer.php`, so run it only on packages downloaded from YOOtheme.
 
@@ -152,9 +174,11 @@ opengrep scan --config p/php --config p/secrets --config p/xss --config p/owasp-
 
 - `p/javascript` currently fails to load in opengrep 1.x (invalid YAML from the registry). `p/xss` and
   `p/owasp-top-ten` cover the JavaScript files instead.
-- `p/default` reports 2 known false positives:
-  - 1× `unlink-use` in `AtomicFile` (the path is a random temp file the plugin just created);
-  - 1× `symfony-non-literal-redirect` (the private `redirect()` always targets `admin_url()`).
+- `p/default` reports known false positives, all reviewed:
+  - `unlink-use` in `AtomicFile`, `SettingsPage` (the child-theme zip) and `uninstall.php`: each path is
+    a temp file the plugin just created or a file it generated in its own folder;
+  - `symfony-non-literal-redirect` in `SettingsPage` (the redirect always targets `admin_url()`);
+  - `unlink-use` / `exec-use` in tests and e2e fixtures (temp dirs, the audit run).
 
 `gitleaks` runs as a pre-commit hook (`.pre-commit-config.yaml`).
 

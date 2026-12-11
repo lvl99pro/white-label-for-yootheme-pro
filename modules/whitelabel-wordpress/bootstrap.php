@@ -19,6 +19,7 @@ return [
         'admin_enqueue_scripts' => [SettingsPage::class => '@enqueue'],
         'admin_bar_init' => [AdminIcon::class => '@handle'],
         'admin_post_whitelabel_save' => [SettingsPage::class => '@save'],
+        'admin_post_whitelabel_child_theme' => [SettingsPage::class => '@downloadChildTheme'],
         // Before YOOtheme prints the customizer data (LoadCustomizerData: admin_footer 10, wp_footer 5).
         'admin_footer' => [ApiKeyListener::class => ['@handle', 9]],
         'wp_footer' => [ApiKeyListener::class => ['@handle', 4]],

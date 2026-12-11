@@ -20,6 +20,9 @@ final class WordpressPlatform implements Platform
         'WHITELABEL_AGENCY_CAP' => Settings::AGENCY_CAPABILITY,
         'WHITELABEL_LOGO' => Settings::LOGO,
         'WHITELABEL_ICON' => Settings::ICON,
+        'WHITELABEL_THEME_AUTHOR' => Settings::THEME_AUTHOR,
+        'WHITELABEL_THEME_URI' => Settings::THEME_URI,
+        'WHITELABEL_THEME_SCREENSHOT' => Settings::THEME_SCREENSHOT,
     ];
 
     private ?Settings $settings = null;

@@ -1,0 +1,54 @@
+# Throwaway WordPress for the child-theme activation check (tests/e2e/run.sh). Activating a theme
+# must never happen on the shared sandbox (page-builder/sandbox), where other sessions rely on
+# YOOtheme being the active theme. run.sh starts this project, installs YOOtheme Pro from the
+# sandbox package, then removes it with its volumes (`down -v`).
+#
+# Same pinned images as the sandbox. Gap vs. a real site: a fresh install with one theme setting,
+# no real content, menus or widgets.
+name: whitelabel-throwaway
+
+services:
+  db:
+    cpuset: "0-7"
+    image: mariadb:lts@sha256:627879448e584e4483ca080e2278c504e222324a745185b4e313a4e9a5ae3bba
+    environment:
+      MARIADB_ROOT_PASSWORD: throwaway-root
+      MARIADB_USER: app
+      MARIADB_PASSWORD: throwaway-local
+      MARIADB_DATABASE: wordpress
+    volumes: [db:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      retries: 40
+
+  wordpress:
+    cpuset: "0-7"
+    image: wordpress:7.1.5-php8.4-apache@sha256:7aa67f566e296026d1c318fd052d8d32dca54382cf834a8083c147a5ecc53f23
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["127.0.0.1:8085:80"]
+    environment: &wp-env
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: app
+      WORDPRESS_DB_PASSWORD: throwaway-local
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: "define('WP_ENVIRONMENT_TYPE', 'local');"
+    volumes:
+      - html:/var/www/html
+      - ../../../../page-builder/sandbox/yootheme_wp_5.0.56.zip:/pkg/yootheme_wp.zip:ro
+
+  wp-cli:
+    cpuset: "0-7"
+    image: wordpress:cli-php8.4@sha256:362b0110c817e7ac79dafadf7d4b12bd78bf8abd5e136f0c302407f400797c41
+    profiles: [tools]
+    user: "33:33"
+    depends_on: [wordpress]
+    environment: *wp-env
+    volumes:
+      - html:/var/www/html
+      - ../../../../page-builder/sandbox/yootheme_wp_5.0.56.zip:/pkg/yootheme_wp.zip:ro
+
+volumes:
+  db:
+  html:

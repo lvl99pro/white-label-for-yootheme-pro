@@ -49,3 +49,12 @@ function wp_attachment_is_image(int $post = 0): bool {}
 function wp_get_attachment_url(int $attachment_id = 0): string|false {}
 /** @param string|int[] $size */
 function wp_get_attachment_image_url(int $attachment_id, string|array $size = 'thumbnail', bool $icon = false): string|false {}
+class WP_Theme
+{
+    public function exists(): bool {}
+}
+function wp_get_theme(?string $stylesheet = null, ?string $theme_root = null): WP_Theme {}
+function get_attached_file(int $attachment_id, bool $unfiltered = false): string|false {}
+function wp_tempnam(string $filename = '', string $dir = ''): string {}
+function nocache_headers(): void {}
+function remove_accents(string $text, string $locale = ''): string {}
